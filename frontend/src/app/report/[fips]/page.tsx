@@ -9,7 +9,10 @@ import {
   CATEGORY_LABELS,
   CATEGORY_ORDER,
   formatPct,
+  formatValue,
 } from "@/lib/format";
+
+const OVERVIEW_KEYS = ["population", "median_home_value", "avg_commute_minutes"];
 
 export default async function ReportPage({
   params,
@@ -36,15 +39,18 @@ export default async function ReportPage({
     );
   }
 
-  const { location, categories, headline_changes } = report;
-  const highlights = headline_changes
-    .filter(
-      ({ baseline_period, latest_period }) =>
-        baseline_period != null && latest_period != null,
-    )
-    .slice(0, 4);
-
+  const { location, categories } = report;
   const metrics = Object.values(categories).flat();
+  const trends = OVERVIEW_KEYS.flatMap((key) => {
+    const metric = metrics.find((series) => series.metric_key === key);
+    if (!metric || metric.provenance !== "measured" || metric.baseline_5y_period == null) return [];
+    const baseline = metric.history.find((point) => point.period === metric.baseline_5y_period);
+    if (!baseline || metric.change_5y_pct == null) return [];
+    const change = key === "avg_commute_minutes"
+      ? formatValue(metric.latest_value - baseline.value, "min")
+      : formatPct(metric.change_5y_pct);
+    return [{ metric, baseline: baseline.period, change }];
+  });
   const simulated = metrics.some(
     (s) => s.provenance === "simulated" || s.source?.toLowerCase().includes("seed"),
   );
@@ -82,19 +88,19 @@ export default async function ReportPage({
 
       <HousingStory fips={location.fips} metrics={metrics} />
 
-      {highlights.length > 0 && (
+      {trends.length > 0 && (
         <section className="border-b border-rule bg-surface">
           <div className="mx-auto max-w-6xl px-6 py-6">
             <h2 className="serif text-2xl text-ink">What&rsquo;s changing</h2>
-            <ul className="mt-4 grid grid-cols-2 gap-5 lg:grid-cols-4">
-              {highlights.map((change) => (
-                <li key={change.metric_key} className="border-t border-rule pt-3">
-                  <span className="block text-sm text-ink-muted">{change.label}</span>
+            <ul className="mt-4 grid gap-5 sm:grid-cols-3">
+              {trends.map(({ metric, baseline, change }) => (
+                <li key={metric.metric_key} className="border-t border-rule pt-3">
+                  <span className="block text-sm text-ink-muted">{metric.label}</span>
                   <span className="tabular block text-xl font-medium text-ink">
-                    {formatPct(change.change_3y_pct)}
+                    {change}
                   </span>
                   <span className="tabular text-xs text-ink-muted">
-                    {change.baseline_period} to {change.latest_period}
+                    {baseline - 4}–{baseline} to {metric.latest_period - 4}–{metric.latest_period}
                   </span>
                 </li>
               ))}
