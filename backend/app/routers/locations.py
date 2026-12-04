@@ -5,6 +5,7 @@ from sqlalchemy import or_
 
 from ..database import get_db
 from .. import models, schemas, scoring
+from ..observations import load_series
 
 router = APIRouter(prefix="/locations", tags=["locations"])
 
@@ -27,34 +28,13 @@ def list_locations(
     return query.order_by(models.Location.name).all()
 
 
-def _location_series(db: Session, location: models.Location) -> dict:
-    """Build metric_key -> series dict for a location."""
-    rows = (
-        db.query(models.Metric)
-        .filter(models.Metric.location_id == location.id)
-        .order_by(models.Metric.period)
-        .all()
-    )
-    grouped = defaultdict(list)
-    meta = {}
-    for r in rows:
-        grouped[r.metric_key].append((r.period, r.value))
-        meta[r.metric_key] = r
-
-    series_by_key = {}
-    for key, points in grouped.items():
-        m = meta[key]
-        series_by_key[key] = scoring.build_series(points, m.category, key, m.label, m.unit, m.source)
-    return series_by_key
-
-
 @router.get("/{fips}/report", response_model=schemas.AreaReport)
 def get_area_report(fips: str, db: Session = Depends(get_db)):
     location = db.query(models.Location).filter(models.Location.fips == fips).first()
     if not location:
         raise HTTPException(status_code=404, detail=f"No location found for fips '{fips}'")
 
-    series_by_key = _location_series(db, location)
+    series_by_key = load_series(db, [location.id]).get(location.id, {})
     if not series_by_key:
         raise HTTPException(status_code=404, detail="No metric data ingested for this location yet")
 

@@ -98,15 +98,15 @@ def test_should_i_comparison_is_answered_from_sql(db):
     assert result["intent"] == "compare"
     assert result["retrieval"]["used"] is False
     assert [p["name"] for p in result["resolved_places"]] == ["Montclair", "Bloomfield"]
-    assert "Median Rent $2,041" in result["answer"]
-    assert "Median Rent $1,712" in result["answer"]
+    assert "Median Rent: $2,041 (2023)" in result["answer"]
+    assert "Median Rent: $1,712 (2023)" in result["answer"]
 
 
 def test_why_comparison_keeps_sql_figures_and_checks_the_explanation(db):
     result = answer_question(db, "Why do Hoboken and Bayonne have the same employment?", llm=InventingLLM())
     assert result["intent"] == "compare"
     # Figures from SQL first, then the checked explanation.
-    assert result["answer"].startswith("Hoboken: Growth Score")
+    assert result["answer"].startswith("Hoboken: Employment (Countywide): 351,011 (2023)")
     assert result["retrieval"]["used"] is True
     assert "meth:bls_geography" in result["retrieval"]["chunks"]
     assert result["numeric_check"] == "failed_fallback"

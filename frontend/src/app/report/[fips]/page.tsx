@@ -1,16 +1,18 @@
 import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import ScoreGauge from "@/components/ScoreGauge";
 import MetricCard from "@/components/MetricCard";
+import HousingStory from "@/components/HousingStory";
 import AskPanel from "@/components/AskPanel";
 import { getAreaReport, ApiError } from "@/lib/api";
 import {
   CATEGORY_LABELS,
   CATEGORY_ORDER,
   formatPct,
-  INVERTED_METRICS,
+  formatValue,
 } from "@/lib/format";
+
+const OVERVIEW_KEYS = ["population", "median_home_value", "avg_commute_minutes"];
 
 export default async function ReportPage({
   params,
@@ -37,18 +39,21 @@ export default async function ReportPage({
     );
   }
 
-  const {
-    location,
-    growth_score,
-    growth_score_label,
-    metric_coverage,
-    categories,
-    headline_changes,
-  } = report;
-
-  const simulated = Object.values(categories)
-    .flat()
-    .some((s) => s.source?.toLowerCase().includes("seed"));
+  const { location, categories } = report;
+  const metrics = Object.values(categories).flat();
+  const trends = OVERVIEW_KEYS.flatMap((key) => {
+    const metric = metrics.find((series) => series.metric_key === key);
+    if (!metric || metric.provenance !== "measured" || metric.baseline_5y_period == null) return [];
+    const baseline = metric.history.find((point) => point.period === metric.baseline_5y_period);
+    if (!baseline || metric.change_5y_pct == null) return [];
+    const change = key === "avg_commute_minutes"
+      ? formatValue(metric.latest_value - baseline.value, "min")
+      : formatPct(metric.change_5y_pct);
+    return [{ metric, baseline: baseline.period, change }];
+  });
+  const simulated = metrics.some(
+    (s) => s.provenance === "simulated" || s.source?.toLowerCase().includes("seed"),
+  );
 
   return (
     <main>
@@ -65,64 +70,40 @@ export default async function ReportPage({
             <span>{location.county} County</span>
           </nav>
 
-          <div className="mt-4 flex flex-wrap items-end justify-between gap-8">
-            <div>
-              <h1 className="serif text-4xl tracking-tight text-ink">
-                {location.name}
-              </h1>
-              <p className="mt-1 text-ink-muted">
-                {location.county} County, New Jersey
+          <div className="mt-4">
+            <h1 className="serif text-4xl tracking-tight text-ink">
+              {location.name}
+            </h1>
+            <p className="mt-1 text-ink-muted">
+              {location.county} County, New Jersey
+            </p>
+            {simulated && (
+              <p className="mt-3 inline-block bg-flag-soft px-2 py-1 text-xs text-flag">
+                Some indicators here are demonstration data, not measured
               </p>
-              {simulated && (
-                <p className="mt-3 inline-block bg-flag-soft px-2 py-1 text-xs text-flag">
-                  Some indicators here are demonstration data, not measured
-                </p>
-              )}
-            </div>
-
-            <ScoreGauge
-              score={growth_score}
-              label={growth_score_label}
-              coverage={metric_coverage}
-            />
+            )}
           </div>
         </div>
       </section>
 
-      {headline_changes.length > 0 && (
+      <HousingStory fips={location.fips} metrics={metrics} />
+
+      {trends.length > 0 && (
         <section className="border-b border-rule bg-surface">
           <div className="mx-auto max-w-6xl px-6 py-6">
-            <h2 className="text-sm text-ink-faint">
-              Largest movements over three years
-            </h2>
-            <ul className="mt-3 flex flex-wrap gap-x-10 gap-y-3">
-              {headline_changes.slice(0, 4).map((change) => {
-                const inverted = INVERTED_METRICS.has(change.metric_key);
-                const pct = change.change_3y_pct;
-                const favourable =
-                  pct === null ? null : inverted ? pct < 0 : pct > 0;
-                return (
-                  <li
-                    key={change.metric_key}
-                    className="flex items-baseline gap-2"
-                  >
-                    <span className="text-sm text-ink-muted">
-                      {change.label}
-                    </span>
-                    <span
-                      className={`tabular text-sm ${
-                        favourable === null
-                          ? "text-ink-faint"
-                          : favourable
-                            ? "text-favourable"
-                            : "text-unfavourable"
-                      }`}
-                    >
-                      {formatPct(pct)}
-                    </span>
-                  </li>
-                );
-              })}
+            <h2 className="serif text-2xl text-ink">What&rsquo;s changing</h2>
+            <ul className="mt-4 grid gap-5 sm:grid-cols-3">
+              {trends.map(({ metric, baseline, change }) => (
+                <li key={metric.metric_key} className="border-t border-rule pt-3">
+                  <span className="block text-sm text-ink-muted">{metric.label}</span>
+                  <span className="tabular block text-xl font-medium text-ink">
+                    {change}
+                  </span>
+                  <span className="tabular text-xs text-ink-muted">
+                    {baseline - 4}–{baseline} to {metric.latest_period - 4}–{metric.latest_period}
+                  </span>
+                </li>
+              ))}
             </ul>
           </div>
         </section>

@@ -13,6 +13,7 @@ import {
 
 export default function ComparePage() {
   const [selected, setSelected] = useState<Location[]>([]);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
   // The outcome of the last comparison, tagged with the selection it was
   // for. Loading and staleness are derived from the tag rather than set
   // inside the effect, which would cascade renders.
@@ -26,20 +27,21 @@ export default function ComparePage() {
   // open with the comparison already showing. Read from window.location
   // rather than useSearchParams to avoid a Suspense boundary for one read.
   useEffect(() => {
-    const wanted = new URLSearchParams(window.location.search)
-      .getAll("fips")
-      .slice(0, 6);
+    const wanted = [...new Set(new URLSearchParams(window.location.search).getAll("fips"))].slice(0, 6);
     if (wanted.length === 0) return;
+    let cancelled = false;
     listLocations()
       .then((all) => {
+        if (cancelled) return;
         const byFips = new Map(all.map((l) => [l.fips, l]));
-        setSelected(
-          wanted
-            .map((f) => byFips.get(f))
-            .filter((l): l is Location => Boolean(l)),
-        );
+        const restored = wanted.map((f) => byFips.get(f)).filter((l): l is Location => Boolean(l));
+        if (restored.length !== wanted.length) setRestoreError("Some towns in this link could not be found.");
+        setSelected((current) => current.length ? current : restored);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setRestoreError("CivicLens couldn’t load the towns in this link. Reload or search for them below.");
+      });
+    return () => { cancelled = true; };
   }, []);
 
   const selectionKey = selected.map((s) => s.fips).join(",");
@@ -73,15 +75,19 @@ export default function ComparePage() {
   }, [ready, selectionKey]);
 
   function addLocation(loc: Location) {
-    setSelected((current) => {
-      if (current.some((s) => s.fips === loc.fips)) return current;
-      if (current.length >= 6) return current;
-      return [...current, loc];
-    });
+    if (selected.some((s) => s.fips === loc.fips) || selected.length >= 6) return;
+    updateSelection([...selected, loc]);
   }
 
   function removeLocation(fips: string) {
-    setSelected((current) => current.filter((s) => s.fips !== fips));
+    updateSelection(selected.filter((s) => s.fips !== fips));
+  }
+
+  function updateSelection(locations: Location[]) {
+    setSelected(locations);
+    setRestoreError(null);
+    const search = new URLSearchParams(locations.map((loc) => ["fips", loc.fips]));
+    window.history.replaceState(null, "", search.size ? `/compare?${search}` : "/compare");
   }
 
   const full = selected.length >= 6;
@@ -142,9 +148,9 @@ export default function ComparePage() {
         </p>
       )}
 
-      {error && (
+      {(error || restoreError) && (
         <div className="mt-6 max-w-xl border-l-2 border-unfavourable bg-surface px-4 py-3">
-          <p className="text-sm text-ink">{error}</p>
+          <p className="text-sm text-ink">{error || restoreError}</p>
         </div>
       )}
 
@@ -156,10 +162,9 @@ export default function ComparePage() {
         <div className="mt-8">
           <CompareTable data={data} />
           <p className="mt-3 max-w-[68ch] text-xs leading-relaxed text-ink-faint">
-            The leading figure in each row is highlighted. For poverty, vacancy,
-            rent burden, crime, unemployment and commute time, lower is treated
-            as better. Rows where every municipality shares the same value are
-            not highlighted, which is the normal case for countywide indicators.
+            When towns share a reporting period, the table uses that period.
+            A change appears when every selected town has a matching baseline.
+            Census changes use non-overlapping five-year estimates.
           </p>
         </div>
       )}

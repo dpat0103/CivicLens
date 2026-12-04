@@ -3,9 +3,12 @@ response shapes the frontend's hand-maintained types in lib/api.ts rely on."""
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 
 from app.database import get_db
 from app.main import app
+from app.models import Location, Metric
+from tests.fixture_data import populate
 
 
 @pytest.fixture
@@ -73,6 +76,45 @@ def test_compare(client):
     assert [row["location"]["name"] for row in body["rows"]] == ["Hoboken", "Bayonne"]
     # Employment is countywide, so two Hudson County towns share it.
     assert body["rows"][0]["metrics"]["employment"] == body["rows"][1]["metrics"]["employment"]
+
+
+def test_compare_aligns_vintages_in_two_queries(client_for, empty_db):
+    populate(empty_db)
+    codes = ["3401732250", "3401703580"]
+    towns = {town.fips: town for town in empty_db.query(Location).filter(Location.fips.in_(codes))}
+    for code, year, value in [(codes[0], 2024, 3000), (codes[0], 2018, 2000), (codes[1], 2018, 1000)]:
+        empty_db.add(
+            Metric(
+                location_id=towns[code].id,
+                period=year,
+                value=value,
+                metric_key="median_rent",
+                category="housing",
+                label="Median Rent",
+                unit="$",
+                source=f"ACS {year}",
+                source_url=f"https://api.census.gov/data/{year}/acs/acs5",
+                provenance="measured",
+            )
+        )
+    empty_db.commit()
+    queries = []
+
+    def record(*args):
+        queries.append(args[2])
+
+    event.listen(empty_db.bind, "before_cursor_execute", record)
+    try:
+        response = client_for(empty_db).get("/compare", params={"fips": codes})
+    finally:
+        event.remove(empty_db.bind, "before_cursor_execute", record)
+    assert response.status_code == 200
+    rows = response.json()["rows"]
+    rent = rows[0]["metric_details"]["median_rent"]
+    assert (rent["period"], rent["baseline_period"], rent["baseline_value"]) == (2023, 2018, 2000)
+    assert rent["value"] == 2689
+    assert rows[0]["metrics"]["median_rent"] == 3000
+    assert len(queries) == 2
 
 
 @pytest.mark.parametrize(

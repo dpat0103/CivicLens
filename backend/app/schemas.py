@@ -39,6 +39,8 @@ class MetricSeries(BaseModel):
     baseline_5y_period: Optional[int] = None
     history: list[MetricPoint]
     source: Optional[str] = None
+    source_url: Optional[str] = None
+    provenance: Optional[str] = None
 
 
 class MetricCoverage(BaseModel):
@@ -68,11 +70,23 @@ class AreaReport(BaseModel):
     headline_changes: list[HeadlineChange]
 
 
+class ComparisonValue(BaseModel):
+    value: float
+    period: int
+    baseline_value: Optional[float] = None
+    baseline_period: Optional[int] = None
+    source: Optional[str] = None
+    source_url: Optional[str] = None
+    per_thousand_residents: Optional[float] = None
+    provenance: str
+
+
 class CompareRow(BaseModel):
     location: LocationOut
     growth_score: float
     metric_coverage: MetricCoverage
     metrics: dict[str, Optional[float]]
+    metric_details: dict[str, ComparisonValue]
 
 
 class CompareResponse(BaseModel):

@@ -41,9 +41,30 @@ def test_compare_never_invokes_the_model(db):
     assert [p["name"] for p in result["resolved_places"]] == ["Princeton", "Trenton"]
 
 
-def test_compare_reports_coverage_with_each_score(db):
+def test_compare_reports_indicators_instead_of_a_score(db):
     result = answer_question(db, "Compare Hoboken and Bayonne", llm=ExplodingLLM())
-    assert "computed from 6 of 6 scored metrics" in result["answer"]
+    assert "Growth Score" not in result["answer"]
+    assert "Median Rent" in result["answer"]
+
+
+def test_historical_lookup_cites_only_the_requested_year(db):
+    result = answer_question(db, "What was the median rent in Princeton in 2019?", llm=ExplodingLLM())
+    assert result["intent"] == "lookup"
+    assert result["citations"][0]["periods"] == [2019]
+    assert "2023" not in result["answer"]
+
+
+def test_historical_lookup_does_not_substitute_a_later_year(db):
+    result = answer_question(db, "What was the median rent in Princeton in 2018?", llm=ExplodingLLM())
+    assert result["intent"] == "unsupported"
+    assert "2018" in result["answer"]
+    assert not result["citations"]
+
+
+def test_historical_comparison_uses_the_same_year_for_both_towns(db):
+    result = answer_question(db, "Compare rent in Montclair and Bloomfield in 2020", llm=ExplodingLLM())
+    assert result["intent"] == "compare"
+    assert [citation["periods"] for citation in result["citations"]] == [[2020], [2020]]
 
 
 def test_place_name_containing_a_metric_word_is_not_a_metric(db):

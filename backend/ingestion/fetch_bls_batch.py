@@ -143,6 +143,7 @@ def upsert(
                 # to date rather than leaving a mix across the series.
                 existing.label = label
                 existing.source = source
+                existing.source_url = "https://www.bls.gov/lau/"
             else:
                 pending_inserts.append(
                     dict(

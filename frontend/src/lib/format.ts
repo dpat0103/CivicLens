@@ -29,27 +29,6 @@ export function formatPct(value: number | null | undefined): string {
   return `${sign}${value.toFixed(1)}%`;
 }
 
-// Score bands. Teal through rose rather than green through red: the pair
-// stays distinguishable under the common colour-vision deficiencies, where
-// green and red do not.
-export function scoreRingColor(score: number): string {
-  if (score >= 75) return "#0e6e62";
-  if (score >= 60) return "#3f8b7d";
-  if (score >= 40) return "#7b8794";
-  if (score >= 25) return "#a86173";
-  return "#9e3b54";
-}
-
-export function changeColor(
-  pct: number | null | undefined,
-  invert = false,
-): string {
-  if (pct === null || pct === undefined) return "text-ink-faint";
-  if (Math.abs(pct) < 0.05) return "text-ink-faint";
-  const favourable = invert ? pct < 0 : pct > 0;
-  return favourable ? "text-favourable" : "text-unfavourable";
-}
-
 export const CATEGORY_LABELS: Record<string, string> = {
   population: "People and income",
   housing: "Housing",
@@ -117,8 +96,8 @@ export const METRIC_NOTES: Record<string, string> = {
 export const INTENT_LABELS: Record<string, string> = {
   lookup: "Database query",
   compare: "Database query",
-  explanatory: "Retrieved and summarised",
-  methodology: "Retrieved and summarised",
+  explanatory: "From source records",
+  methodology: "From methodology notes",
   unsupported: "Outside the dataset",
 };
 
@@ -127,13 +106,13 @@ export const INTENT_LABELS: Record<string, string> = {
 // point of the routing, and a two-word badge does not convey it.
 export const INTENT_EXPLANATIONS: Record<string, string> = {
   lookup:
-    "This figure was read straight from the database. No language model was involved, so the number cannot be invented.",
+    "This figure comes from the database for the reporting period shown.",
   compare:
-    "These figures were read straight from the database. No language model was involved, so the numbers cannot be invented.",
+    "These figures come from the database for a shared reporting period.",
   explanatory:
-    "This answer was assembled from indexed records, listed below. Every number in it was checked against those records.",
+    "This answer quotes the indexed records listed below.",
   methodology:
-    "This answer was assembled from the methodology notes, listed below. Every number in it was checked against those notes.",
+    "This answer quotes the methodology notes listed below.",
   unsupported: "Nothing in the dataset answers this.",
 };
 
@@ -151,7 +130,7 @@ export function answerExplanation(result: {
   let text = INTENT_EXPLANATIONS[result.intent] ?? "";
   if (result.intent === "compare" && result.retrieval.used) {
     text =
-      "The figures were read straight from the database. The explanation after them was assembled from the indexed records listed below, and every number in it was checked against those records.";
+      "The figures come from the database. The explanation quotes the indexed records listed below.";
   }
   if (result.numeric_check === "failed_fallback") {
     text +=
