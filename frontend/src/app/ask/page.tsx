@@ -16,10 +16,9 @@ export default async function AskPage({ searchParams }: PageProps<"/ask">) {
         Ask about the data
       </h1>
       <p className="mt-3 max-w-[68ch] leading-relaxed text-ink-muted">
-        Two kinds of question get two kinds of answer. Asking for a figure runs
-        a database query, so no language model is involved and no number can be
-        invented. Asking why something is the case retrieves the relevant
-        records and writes from those, with the sources shown.
+        Ask for a figure or compare towns in a particular reporting year.
+        Figures come from the database. Method explanations quote the relevant
+        source notes.
       </p>
 
       <div className="mt-8">
@@ -37,15 +36,15 @@ export default async function AskPage({ searchParams }: PageProps<"/ask">) {
               <li>Median rent, income or population for a municipality</li>
               <li>Comparisons between two or more municipalities</li>
               <li>Why employment figures repeat across a county</li>
-              <li>How the Growth Score is put together</li>
+              <li>Why Census estimates cover five years</li>
             </ul>
           </div>
           <div>
             <h3 className="text-sm font-medium text-ink">Outside the data</h3>
             <ul className="mt-2 space-y-1.5 text-sm text-ink-muted">
-              <li>Crime, building permits or transit ridership</li>
+              <li>Crime, individual building permits or transit ridership</li>
               <li>School quality</li>
-              <li>Anything after 2023, or forecasts</li>
+              <li>Forecasts and years outside the published data</li>
               <li>Elected officials, local news, planning applications</li>
               <li>Places outside New Jersey</li>
             </ul>

@@ -96,14 +96,14 @@ export default function AskPanel({
 
   const suggestions = locationName
     ? [
-        `Why is the growth score what it is in ${locationName}?`,
+        `What is the average property tax in ${locationName}?`,
         `What is the median rent in ${locationName}?`,
-        "How is the Growth Score calculated?",
+        "Why do Census estimates cover five years?",
       ]
     : [
         "Compare Hoboken and Camden",
         "Why is employment reported at the county level?",
-        "How is the Growth Score calculated?",
+        "What was the median rent in Princeton in 2019?",
       ];
 
   async function submit(text: string) {

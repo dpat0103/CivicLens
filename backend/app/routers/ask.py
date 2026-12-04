@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..rag import store
 from ..rag.answer import answer_question
+from ..rag.llm import ExtractiveLLM
 from ..schemas import AskRequest, AskResponse, CorpusStats
 
 router = APIRouter(prefix="/ask", tags=["assistant"])
@@ -22,19 +23,18 @@ def ask(payload: AskRequest, db: Session = Depends(get_db)):
 
     The response always reports which path produced it. `intent` of lookup
     or compare means the figures came from SQL with no model involved;
-    explanatory or methodology means a model wrote the answer from the
-    retrieved records listed in `citations`. Clients are expected to show
-    that distinction, because the two carry different confidence.
+    explanatory or methodology means the endpoint selected passages from
+    the records listed in `citations`.
 
     Returns 503 rather than an empty answer when the index has not been
     built, since that is an operator error with a specific fix.
     """
-    if store.corpus_stats(db)["total_chunks"] == 0:
+    if db.query(store.RagChunk.id).limit(1).scalar() is None:
         raise HTTPException(
             status_code=503,
             detail="The assistant index is empty. Run `python -m ingestion.build_index` first.",
         )
-    return answer_question(db, payload.question)
+    return answer_question(db, payload.question, llm=ExtractiveLLM())
 
 
 @router.get("/corpus", response_model=CorpusStats, tags=["assistant"])

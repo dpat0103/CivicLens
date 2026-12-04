@@ -35,6 +35,13 @@ class Intent(str, Enum):
 # income. Phrases match whole words only: as a substring, "rent" would match
 # "current".
 METRIC_PATTERNS: list[tuple[str, list[str]]] = [
+    ("renters_cost_burdened_pct", ["cost-burdened renters", "cost burdened renters", "renters spending 30%"]),
+    ("average_property_tax", ["property taxes", "property tax", "residential tax bill"]),
+    ("housing_units_authorized", ["housing units authorized", "homes authorized", "new housing authorized"]),
+    (
+        "housing_units_certified",
+        ["housing units certified", "housing units completed", "certified for occupancy"],
+    ),
     ("unemployment_rate", ["unemployment rate", "unemployment", "jobless", "out of work"]),
     ("per_capita_income", ["per capita income", "per capita", "income per person"]),
     ("rent_burden_pct", ["rent burden", "rent burdened", "rent as a share of income"]),

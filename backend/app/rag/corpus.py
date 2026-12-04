@@ -225,13 +225,9 @@ def build_methodology_docs() -> list[Chunk]:
         (
             "meth:census_geography",
             "Census geography resolution",
-            "Census geography classifications are not consistent across New Jersey municipalities. "
-            "Some places carry no type suffix at all, as with Princeton. Others are recorded as "
-            "county subdivisions rather than places, as with Montclair. A single-pass lookup against "
-            "the Census place endpoint silently misses these. CivicLens resolves geography in two "
-            "passes, first against places and then falling back to county subdivisions, which covers "
-            "the edge cases. If a municipality appears to be missing, this resolution step is the "
-            "first place to look.",
+            "CivicLens uses Census county subdivisions as the geography for New Jersey municipalities. "
+            "The Census place endpoint omits townships and includes Census-designated places. "
+            "Each municipality is identified by its FIPS code, so towns that share a name stay separate.",
         ),
         (
             "meth:acs_estimates",
@@ -239,16 +235,15 @@ def build_methodology_docs() -> list[Chunk]:
             "Housing, income, population and commute figures come from the American Community Survey "
             "5-year estimates. Each release pools five years of survey responses, so a value labeled "
             "2023 reflects conditions across roughly 2019 through 2023, not that single year. "
-            "Consecutive ACS 5-year releases overlap by four years of sample, which means year-over-year "
-            "changes are heavily smoothed and small single-year movements should not be read as real "
-            "shifts. Three-year and five-year changes are more meaningful than one-year changes. "
+            "Consecutive ACS 5-year releases overlap by four years of sample. Compare two "
+            "non-overlapping five-year periods to measure a change over time. "
             "ACS estimates also carry margins of error that widen considerably for smaller municipalities.",
         ),
         (
             "meth:provenance",
             "Measured versus simulated data",
             "Every metric observation in CivicLens carries a provenance flag on the individual row. "
-            "A value marked measured was pulled from the live Census or BLS APIs. A value marked "
+            "A value marked measured comes from Census, BLS, or a published New Jersey state source. A value marked "
             "simulated was produced by the seed script, which generates realistic demonstration data "
             "so the application runs end to end without API keys. Provenance is tracked per row rather "
             "than per series because a metric can be measured for recent years and backfilled for older "
@@ -258,11 +253,9 @@ def build_methodology_docs() -> list[Chunk]:
         (
             "meth:not_tracked",
             "What CivicLens does not track",
-            "CivicLens does not track crime, building permits or transit ridership. Sources exist for "
-            "each, but none offers statewide coverage of New Jersey municipalities through an API. An "
-            "indicator held for only some municipalities cannot be compared across the state, and a "
-            "composite score that silently drops it elsewhere would mean something different in every "
-            "place, so these are left out rather than partially included. For getting around, CivicLens "
+            "CivicLens does not report crime, individual building permit counts, or transit ridership. "
+            "The housing indicators count units authorized and certified for occupancy, "
+            "using published New Jersey figures where a town reported them. For getting around, CivicLens "
             "reports the share of workers commuting by public transit and the average commute time, "
             "both from the American Community Survey for every municipality.",
         ),

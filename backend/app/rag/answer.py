@@ -16,12 +16,13 @@ the records that produced it.
 from __future__ import annotations
 
 import logging
+import re
 from collections import defaultdict
 
 from sqlalchemy.orm import Session
 
 from .. import models
-from ..scoring import build_series, compute_growth_score
+from ..scoring import build_series
 from . import store
 from .corpus import _fmt
 from .embeddings import get_embedder
@@ -124,13 +125,15 @@ def _provenance_note(provenances: set[str]) -> str:
     return ""
 
 
-def _answer_lookup(db: Session, question: str, places, metric_keys) -> dict:
+def _answer_lookup(db: Session, question: str, places, metric_keys, year: int | None) -> dict:
     """No model touches this path. Values come from SQL and formatting only."""
     place = places[0]
     sentences, citations, provenances = [], [], set()
 
     for key in metric_keys:
         rows = _metric_rows(db, place.fips, key)
+        if year is not None:
+            rows = [row for row in rows if row.period == year]
         if not rows:
             continue
         latest = rows[-1]
@@ -147,7 +150,7 @@ def _answer_lookup(db: Session, question: str, places, metric_keys) -> dict:
         )
         change = series.get("change_3y_pct")
         if change is not None:
-            sentence += f", a change of {change:+.1f}% over three years"
+            sentence += f", a change of {change:+.1f}% since {series['baseline_3y_period']}"
         sentences.append(sentence + ".")
 
         for r in rows:
@@ -171,7 +174,7 @@ def _answer_lookup(db: Session, question: str, places, metric_keys) -> dict:
     if not sentences:
         return _refusal(
             question,
-            f"No data held for that indicator in {place.name}.",
+            f"No data held for that indicator in {place.name}" + (f" for {year}." if year else "."),
             db,
             suggestions=[
                 f"What is the population of {place.name}?",
@@ -193,47 +196,39 @@ def _answer_lookup(db: Session, question: str, places, metric_keys) -> dict:
     }
 
 
-def _answer_compare(db: Session, question: str, places, metric_keys) -> dict:
-    """Also model-free. Comparison is arithmetic, not language."""
+def _answer_compare(db: Session, question: str, places, metric_keys, year: int | None) -> dict:
     keys = metric_keys or ["population", "median_rent", "median_household_income"]
+    selected = [place.fips for place in places]
+    rows = (
+        db.query(models.Location.fips, models.Metric)
+        .join(models.Metric)
+        .filter(models.Location.fips.in_(selected), models.Metric.metric_key.in_(keys))
+        .all()
+    )
+    history = defaultdict(dict)
+    for fips, metric in rows:
+        history[fips, metric.metric_key][metric.period] = metric
+
+    periods = {}
+    for key in keys:
+        shared = set.intersection(*(set(history[fips, key]) for fips in selected))
+        if year is not None:
+            periods[key] = year if year in shared else None
+        else:
+            periods[key] = max(shared, default=None)
+
+    comparable = [key for key in keys if periods[key] is not None]
+    if not comparable:
+        window = f"in {year}" if year is not None else "for a shared reporting period"
+        return _refusal(question, f"There are no comparable observations for those towns {window}.", db)
+
     lines, citations, provenances = [], [], set()
-
     for place in places:
-        parts = []
-        series_by_key = {}
-        all_rows = (
-            db.query(models.Metric)
-            .join(models.Location)
-            .filter(models.Location.fips == place.fips)
-            .order_by(models.Metric.period)
-            .all()
-        )
-        grouped = defaultdict(list)
-        meta = {}
-        for r in all_rows:
-            grouped[r.metric_key].append((r.period, r.value))
-            meta[r.metric_key] = r
-            provenances.add(r.provenance or "measured")
-        for k, pts in grouped.items():
-            m = meta[k]
-            series_by_key[k] = build_series(pts, m.category, k, m.label, m.unit, m.source)
-
-        score, label, coverage = compute_growth_score(series_by_key)
-        # Previously recounted by hand here against a hardcoded key list,
-        # which could drift from SCORE_WEIGHTS and counted a metric as
-        # covered merely for being present, even when its percent change
-        # was unusable. compute_growth_score knows which metrics actually
-        # contributed, so take the number from there.
-
-        for key in keys:
-            s = series_by_key.get(key)
-            if s:
-                parts.append(f"{s['label']} {_fmt(s['latest_value'], s['unit'])}")
-        lines.append(
-            f"{place.name}: Growth Score {score} ({label}, computed from "
-            f"{coverage['metrics_used']} of {coverage['metrics_total']} "
-            f"scored metrics). " + ", ".join(parts) + "."
-        )
+        observations = [history[place.fips, key][periods[key]] for key in comparable]
+        parts = [f"{row.label}: {_fmt(row.value, row.unit)} ({row.period})" for row in observations]
+        lines.append(f"{place.name}: " + ", ".join(parts) + ".")
+        row_provenances = {row.provenance or "simulated" for row in observations}
+        provenances.update(row_provenances)
         citations.append(
             {
                 "chunk_id": f"sql:{place.fips}:compare",
@@ -241,15 +236,16 @@ def _answer_compare(db: Session, question: str, places, metric_keys) -> dict:
                 "fips": place.fips,
                 "location_name": place.name,
                 "category": None,
-                "metric_keys": keys,
-                "periods": sorted({p for pts in grouped.values() for p, _ in pts}),
-                "sources": sorted({r.source for r in all_rows if r.source}),
-                "source_urls": sorted({r.source_url for r in all_rows if r.source_url}),
-                "provenance": sorted({r.provenance or "measured" for r in all_rows}),
+                "metric_keys": comparable,
+                "periods": sorted({row.period for row in observations}),
+                "sources": sorted({row.source for row in observations if row.source}),
+                "source_urls": sorted({row.source_url for row in observations if row.source_url}),
+                "provenance": sorted(row_provenances),
                 "score": None,
             }
         )
-
+    if len(comparable) < len(keys):
+        lines.append("Some requested indicators lack observations for a shared reporting period.")
     return {
         "question": question,
         "intent": Intent.COMPARE.value,
@@ -453,13 +449,21 @@ def answer_question(db: Session, question: str, embedder=None, llm=None) -> dict
     # be mistaken for metric keywords.
     routed = route(strip_places(question, places), len(places))
 
+    requested_years = {int(value) for value in re.findall(r"\b(?:19|20)\d{2}\b", question)}
+    if len(requested_years) > 1:
+        return _refusal(
+            question, "Ask about one reporting year at a time, or open a town report to see its history.", db
+        )
+    year = next(iter(requested_years), None)
     if routed.intent is Intent.LOOKUP:
-        return _answer_lookup(db, question, places, routed.metric_keys)
+        return _answer_lookup(db, question, places, routed.metric_keys, year)
     if routed.intent is Intent.COMPARE:
-        result = _answer_compare(db, question, places, routed.metric_keys)
-        if routed.explain:
+        result = _answer_compare(db, question, places, routed.metric_keys, year)
+        if routed.explain and year is None and result["grounded"]:
             _append_explanation(result, db, question, places, embedder, llm)
         return result
+    if year is not None and routed.intent in (Intent.EXPLANATORY, Intent.METHODOLOGY):
+        return _refusal(question, "For a specific year, ask for an indicator and a town name.", db)
     if routed.untracked:
         return _untracked_refusal(question, routed.untracked, places, db)
     if routed.intent in (Intent.EXPLANATORY, Intent.METHODOLOGY):
@@ -472,7 +476,7 @@ def answer_question(db: Session, question: str, embedder=None, llm=None) -> dict
             db,
             suggestions=[
                 f"What is the median rent in {places[0].name}?",
-                f"Why is the growth score what it is in {places[0].name}?",
+                f"What is the population of {places[0].name}?",
             ],
         )
     return _refusal(
