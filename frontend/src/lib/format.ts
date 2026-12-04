@@ -29,27 +29,6 @@ export function formatPct(value: number | null | undefined): string {
   return `${sign}${value.toFixed(1)}%`;
 }
 
-// Score bands. Teal through rose rather than green through red: the pair
-// stays distinguishable under the common colour-vision deficiencies, where
-// green and red do not.
-export function scoreRingColor(score: number): string {
-  if (score >= 75) return "#0e6e62";
-  if (score >= 60) return "#3f8b7d";
-  if (score >= 40) return "#7b8794";
-  if (score >= 25) return "#a86173";
-  return "#9e3b54";
-}
-
-export function changeColor(
-  pct: number | null | undefined,
-  invert = false,
-): string {
-  if (pct === null || pct === undefined) return "text-ink-faint";
-  if (Math.abs(pct) < 0.05) return "text-ink-faint";
-  const favourable = invert ? pct < 0 : pct > 0;
-  return favourable ? "text-favourable" : "text-unfavourable";
-}
-
 export const CATEGORY_LABELS: Record<string, string> = {
   population: "People and income",
   housing: "Housing",

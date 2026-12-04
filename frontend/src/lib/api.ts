@@ -59,6 +59,8 @@ export interface MetricSeries {
   baseline_5y_period: number | null;
   history: MetricPoint[];
   source: string | null;
+  source_url?: string | null;
+  provenance?: string | null;
 }
 
 export interface HeadlineChange {
@@ -83,6 +85,18 @@ export interface CompareRow {
   growth_score: number;
   metric_coverage: MetricCoverage;
   metrics: Record<string, number | null>;
+  metric_details?: Record<string, ComparisonValue>;
+}
+
+export interface ComparisonValue {
+  value: number;
+  period: number;
+  baseline_value: number | null;
+  baseline_period: number | null;
+  source: string | null;
+  source_url: string | null;
+  per_thousand_residents: number | null;
+  provenance: string;
 }
 
 export interface CompareResponse {

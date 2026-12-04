@@ -1,5 +1,5 @@
 import type { CompareResponse } from "@/lib/api";
-import { formatValue, METRIC_NOTES } from "@/lib/format";
+import { formatPct, formatValue, METRIC_NOTES } from "@/lib/format";
 
 const METRIC_META: Record<string, { label: string; unit: string | null }> = {
   population: { label: "Population", unit: "count" },
@@ -17,13 +17,25 @@ const METRIC_META: Record<string, { label: string; unit: string | null }> = {
   unemployment_rate: { label: "Unemployment (countywide)", unit: "%" },
   avg_commute_minutes: { label: "Average commute", unit: "min" },
   transit_commute_pct: { label: "Commute by transit", unit: "%" },
-  new_housing_permits: { label: "New housing permits", unit: "count" },
-  property_crime_rate: { label: "Property crime", unit: "per 1,000" },
-  violent_crime_rate: { label: "Violent crime", unit: "per 1,000" },
+  renters_cost_burdened_pct: { label: "Renters spending 30% or more on rent", unit: "%" },
+  average_property_tax: { label: "Average residential property tax bill", unit: "$" },
+  housing_units_authorized: { label: "Housing units authorized", unit: "count" },
+  housing_units_certified: { label: "Housing units certified for occupancy", unit: "count" },
 };
+
+const ANNUAL_METRICS = new Set([
+  "average_property_tax", "housing_units_authorized", "housing_units_certified",
+  "employment", "unemployment_rate",
+]);
+const REMOVED_METRICS = new Set(["new_housing_permits", "property_crime_rate", "violent_crime_rate"]);
+
+function periodLabel(period: number, key: string) {
+  return ANNUAL_METRICS.has(key) ? String(period) : `${period - 4}–${period}`;
+}
 
 export default function CompareTable({ data }: { data: CompareResponse }) {
   const { metric_keys, rows } = data;
+  const visibleKeys = metric_keys.filter((key) => !REMOVED_METRICS.has(key));
 
   return (
     <div className="overflow-x-auto border border-rule bg-surface">
@@ -54,7 +66,7 @@ export default function CompareTable({ data }: { data: CompareResponse }) {
           </tr>
         </thead>
         <tbody>
-          {metric_keys.map((key) => {
+          {visibleKeys.map((key) => {
             const meta = METRIC_META[key] ?? { label: key, unit: null };
             return (
               <tr key={key} className="border-b border-rule last:border-0">
@@ -65,11 +77,35 @@ export default function CompareTable({ data }: { data: CompareResponse }) {
                 >
                   {meta.label}
                 </th>
-                {rows.map((row) => (
-                  <td key={row.location.fips} className="tabular px-5 py-3 text-ink">
-                    {formatValue(row.metrics[key], meta.unit)}
-                  </td>
-                ))}
+                {rows.map((row) => {
+                  const detail = row.metric_details?.[key];
+                  const baseline = detail?.baseline_value;
+                  return (
+                    <td key={row.location.fips} className="tabular px-5 py-3 align-top text-ink">
+                      {formatValue(detail?.value ?? row.metrics[key], meta.unit)}
+                      {detail && (
+                        <>
+                          <span className="block text-xs text-ink-muted">{periodLabel(detail.period, key)}</span>
+                          {baseline != null && detail.baseline_period != null && (
+                            <span className="block text-xs text-ink-muted">
+                              {meta.unit === "%"
+                                ? `${(detail.value - baseline).toFixed(1)} percentage points`
+                                : baseline === 0
+                                  ? `from ${formatValue(baseline, meta.unit)}`
+                                  : formatPct((detail.value / baseline - 1) * 100)}
+                              {" since "}{periodLabel(detail.baseline_period, key)}
+                            </span>
+                          )}
+                          {detail.per_thousand_residents != null && (
+                            <span className="block text-xs text-ink-muted">{detail.per_thousand_residents} per 1,000 residents</span>
+                          )}
+                          {detail.provenance === "simulated" && <span className="block text-xs text-ink-muted">Demo data</span>}
+                          {detail.source_url && <a href={detail.source_url} className="text-xs text-accent underline">Source</a>}
+                        </>
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
             );
           })}

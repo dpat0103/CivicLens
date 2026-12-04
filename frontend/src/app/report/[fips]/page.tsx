@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import MetricCard from "@/components/MetricCard";
+import HousingStory from "@/components/HousingStory";
 import AskPanel from "@/components/AskPanel";
 import { getAreaReport, ApiError } from "@/lib/api";
 import {
@@ -43,9 +44,10 @@ export default async function ReportPage({
     )
     .slice(0, 4);
 
-  const simulated = Object.values(categories)
-    .flat()
-    .some((s) => s.source?.toLowerCase().includes("seed"));
+  const metrics = Object.values(categories).flat();
+  const simulated = metrics.some(
+    (s) => s.provenance === "simulated" || s.source?.toLowerCase().includes("seed"),
+  );
 
   return (
     <main>
@@ -77,6 +79,8 @@ export default async function ReportPage({
           </div>
         </div>
       </section>
+
+      <HousingStory fips={location.fips} metrics={metrics} />
 
       {highlights.length > 0 && (
         <section className="border-b border-rule bg-surface">
