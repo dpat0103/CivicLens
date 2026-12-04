@@ -515,6 +515,8 @@ def build_metric_rows(m: dict, rng: random.Random) -> list[dict]:
 
 
 def seed():
+    if engine.dialect.name != "sqlite":
+        raise SystemExit("Demo data may only be loaded into a local SQLite database.")
     rng = random.Random(42)  # deterministic so re-running gives identical data
 
     Base.metadata.create_all(bind=engine)
