@@ -4,7 +4,7 @@ import os
 
 import uvicorn
 
-os.environ["ALLOWED_ORIGINS"] = "http://localhost:3198"
+os.environ["ALLOWED_ORIGINS"] = "http://localhost:3197"
 
 from tests.conftest import _make_session  # noqa: E402
 from tests.fixture_data import populate  # noqa: E402
@@ -38,7 +38,7 @@ def main():
                 )
         db.commit()
         app.dependency_overrides[get_db] = lambda: db
-        uvicorn.run(app, host="127.0.0.1", port=8000)
+        uvicorn.run(app, host="127.0.0.1", port=8008)
 
 
 if __name__ == "__main__":
