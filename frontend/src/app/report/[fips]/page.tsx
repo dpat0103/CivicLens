@@ -1,7 +1,6 @@
 import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import ScoreGauge from "@/components/ScoreGauge";
 import MetricCard from "@/components/MetricCard";
 import AskPanel from "@/components/AskPanel";
 import { getAreaReport, ApiError } from "@/lib/api";
@@ -9,7 +8,6 @@ import {
   CATEGORY_LABELS,
   CATEGORY_ORDER,
   formatPct,
-  INVERTED_METRICS,
 } from "@/lib/format";
 
 export default async function ReportPage({
@@ -37,14 +35,13 @@ export default async function ReportPage({
     );
   }
 
-  const {
-    location,
-    growth_score,
-    growth_score_label,
-    metric_coverage,
-    categories,
-    headline_changes,
-  } = report;
+  const { location, categories, headline_changes } = report;
+  const highlights = headline_changes
+    .filter(
+      ({ baseline_period, latest_period }) =>
+        baseline_period != null && latest_period != null,
+    )
+    .slice(0, 4);
 
   const simulated = Object.values(categories)
     .flat()
@@ -65,64 +62,38 @@ export default async function ReportPage({
             <span>{location.county} County</span>
           </nav>
 
-          <div className="mt-4 flex flex-wrap items-end justify-between gap-8">
-            <div>
-              <h1 className="serif text-4xl tracking-tight text-ink">
-                {location.name}
-              </h1>
-              <p className="mt-1 text-ink-muted">
-                {location.county} County, New Jersey
+          <div className="mt-4">
+            <h1 className="serif text-4xl tracking-tight text-ink">
+              {location.name}
+            </h1>
+            <p className="mt-1 text-ink-muted">
+              {location.county} County, New Jersey
+            </p>
+            {simulated && (
+              <p className="mt-3 inline-block bg-flag-soft px-2 py-1 text-xs text-flag">
+                Some indicators here are demonstration data, not measured
               </p>
-              {simulated && (
-                <p className="mt-3 inline-block bg-flag-soft px-2 py-1 text-xs text-flag">
-                  Some indicators here are demonstration data, not measured
-                </p>
-              )}
-            </div>
-
-            <ScoreGauge
-              score={growth_score}
-              label={growth_score_label}
-              coverage={metric_coverage}
-            />
+            )}
           </div>
         </div>
       </section>
 
-      {headline_changes.length > 0 && (
+      {highlights.length > 0 && (
         <section className="border-b border-rule bg-surface">
           <div className="mx-auto max-w-6xl px-6 py-6">
-            <h2 className="text-sm text-ink-faint">
-              Largest movements over three years
-            </h2>
-            <ul className="mt-3 flex flex-wrap gap-x-10 gap-y-3">
-              {headline_changes.slice(0, 4).map((change) => {
-                const inverted = INVERTED_METRICS.has(change.metric_key);
-                const pct = change.change_3y_pct;
-                const favourable =
-                  pct === null ? null : inverted ? pct < 0 : pct > 0;
-                return (
-                  <li
-                    key={change.metric_key}
-                    className="flex items-baseline gap-2"
-                  >
-                    <span className="text-sm text-ink-muted">
-                      {change.label}
-                    </span>
-                    <span
-                      className={`tabular text-sm ${
-                        favourable === null
-                          ? "text-ink-faint"
-                          : favourable
-                            ? "text-favourable"
-                            : "text-unfavourable"
-                      }`}
-                    >
-                      {formatPct(pct)}
-                    </span>
-                  </li>
-                );
-              })}
+            <h2 className="serif text-2xl text-ink">What&rsquo;s changing</h2>
+            <ul className="mt-4 grid grid-cols-2 gap-5 lg:grid-cols-4">
+              {highlights.map((change) => (
+                <li key={change.metric_key} className="border-t border-rule pt-3">
+                  <span className="block text-sm text-ink-muted">{change.label}</span>
+                  <span className="tabular block text-xl font-medium text-ink">
+                    {formatPct(change.change_3y_pct)}
+                  </span>
+                  <span className="tabular text-xs text-ink-muted">
+                    {change.baseline_period} to {change.latest_period}
+                  </span>
+                </li>
+              ))}
             </ul>
           </div>
         </section>
