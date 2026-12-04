@@ -1,9 +1,11 @@
 from types import SimpleNamespace
 
+import pytest
+
 from app.models import Location, Metric
 from ingestion.fetch_census import _computed_renter_count, _ratio, upsert
 from ingestion.fetch_nj_housing import municipal_values
-from ingestion.release_data import release_errors
+from ingestion.release_data import copy_release, release_errors
 
 
 def test_rent_burden_excludes_households_without_a_computed_share():
@@ -64,3 +66,14 @@ def test_observation_upsert_does_not_match_an_unknown_fips_by_name(empty_db):
     )
     assert result["matched"] == 0
     assert town.fips == "3402777180"
+
+
+def test_copy_release_preserves_ids_and_refuses_existing_data(db, empty_db):
+    counts = copy_release(db.bind, empty_db.bind)
+    assert counts["locations"] == 15
+    assert counts["rag_chunks"] == 66
+    town = empty_db.query(Location).filter_by(name="Hoboken").one()
+    assert empty_db.query(Metric).filter_by(location_id=town.id, metric_key="median_rent").count() == 5
+    with pytest.raises(ValueError, match="already contains"):
+        copy_release(db.bind, empty_db.bind)
+    assert empty_db.query(Location).count() == 15

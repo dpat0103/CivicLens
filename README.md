@@ -460,24 +460,6 @@ of analysis should be the first question, not a discovery.
 
 ## Running it
 
-### Build a verified staging database
-
-From `backend/`, install `requirements-ingestion.txt` and set `CENSUS_API_KEY`
-and `BLS_API_KEY`. Build an isolated dataset into a new file:
-
-```sh
-python -m ingestion.release_data build --output civiclens-staging.db
-```
-
-The build loads the 2019–2024 ACS and countywide BLS series, New Jersey's
-published residential property tax bills through 2025, and housing units
-authorized and certified through 2024. Missing town rows stay missing,
-and the conflicting 2023 certificate workbook is excluded. The build
-validates the dataset and rebuilds the Ask index. The check can also run
-against an explicitly selected staging database with
-`python -m ingestion.release_data check`. Preview the featured town and
-comparison against staging before switching the production database.
-
 Requires Python 3.12+ and Node 20+. Loading real data needs free API keys
 from [Census](https://api.census.gov/data/key_signup.html) and
 [BLS](https://data.bls.gov/registrationEngine/); the tests do not.

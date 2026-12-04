@@ -8,9 +8,13 @@ from random import Random
 import subprocess
 import sys
 
+from sqlalchemy import create_engine, select, text
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import Session
 
+from app.database import Base
 from app.models import Location, Metric
+from app.rag.store import RagChunk
 from ingestion.seed_data import MUNICIPALITIES, build_metric_rows
 
 LABOR_KEYS = {"employment", "unemployment_rate"}
@@ -103,10 +107,38 @@ def build_database(path: Path, acs_start: int, acs_end: int, bls_end: int) -> No
     print(f"Verified staged database and rebuilt the Ask index at {path}")
 
 
+def copy_release(source, target) -> dict[str, int]:
+    """Copy an already validated release into empty tables in one transaction."""
+    tables = (Location.__table__, Metric.__table__, RagChunk.__table__)
+    counts = {}
+    with source.connect() as reader, target.begin() as writer:
+        Base.metadata.create_all(writer)
+        if writer.dialect.name == "postgresql":
+            writer.execute(text("LOCK TABLE locations, metrics, rag_chunks IN ACCESS EXCLUSIVE MODE"))
+        if any(writer.execute(select(table.c.id).limit(1)).first() is not None for table in tables):
+            raise ValueError("The target already contains CivicLens data. Use an empty staging database.")
+        for table in tables:
+            count = 0
+            last_id = 0
+            rows = reader.execute(select(table).order_by(table.c.id)).mappings()
+            for batch in rows.partitions(1000):
+                writer.execute(table.insert(), [dict(row) for row in batch])
+                count += len(batch)
+                last_id = batch[-1]["id"]
+            counts[table.name] = count
+            if writer.dialect.name == "postgresql" and last_id:
+                writer.execute(
+                    text("SELECT setval(pg_get_serial_sequence(:name, 'id'), :last_id, true)"),
+                    {"name": table.name, "last_id": last_id},
+                )
+    return counts
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("build", "check"))
+    parser.add_argument("action", choices=("build", "check", "copy-to-postgres"))
     parser.add_argument("--output", type=Path, help="New staging SQLite file for build")
+    parser.add_argument("--input", type=Path, help="Verified SQLite release to copy to PostgreSQL")
     parser.add_argument("--acs-start", type=int, default=2019)
     parser.add_argument("--acs-end", type=int, default=2024)
     parser.add_argument("--bls-end", type=int, default=2024)
@@ -123,6 +155,26 @@ def main():
         if missing:
             parser.error(f"Set {', '.join(sorted(missing))} before building from official sources.")
         build_database(args.output, args.acs_start, args.acs_end, args.bls_end)
+        return
+    if args.action == "copy-to-postgres":
+        if args.input is None or not args.input.is_file():
+            parser.error("--input must name an existing staging SQLite file.")
+        target_url = os.getenv("CIVICLENS_STAGING_DATABASE_URL")
+        if not target_url or make_url(target_url).get_backend_name() != "postgresql":
+            parser.error("Set CIVICLENS_STAGING_DATABASE_URL to an empty PostgreSQL database.")
+        source = create_engine(URL.create("sqlite", database=str(args.input.resolve())))
+        target = create_engine(target_url)
+        try:
+            with Session(source) as db:
+                errors = release_errors(db, args.acs_start, args.acs_end, args.bls_end)
+                if db.query(RagChunk.id).limit(1).scalar() is None:
+                    errors.append("The staged release has no retrieval index.")
+            if errors:
+                raise SystemExit("Release validation failed:\n" + "\n".join(errors))
+            print("Copied verified release:", copy_release(source, target))
+        finally:
+            source.dispose()
+            target.dispose()
         return
 
     from app.database import SessionLocal
