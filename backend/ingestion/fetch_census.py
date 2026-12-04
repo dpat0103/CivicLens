@@ -57,6 +57,11 @@ COMMUTE_WORKER_COUNT = "B08303_001E"
 # because ACS splits some concepts across several variables.
 RATIO_METRICS = [
     (
+        ["B25070_007E", "B25070_008E", "B25070_009E", "B25070_010E"],
+        ("B25070_001E", "B25070_011E"),
+        ("renters_cost_burdened_pct", "Renters Spending 30% or More on Rent", "%", "housing"),
+    ),
+    (
         ["B25003_002E"],
         "B25003_001E",
         ("homeownership_rate", "Homeownership Rate", "%", "housing"),
@@ -166,8 +171,8 @@ def fetch_metrics(year: int, api_key: str) -> list[dict]:
     ratio_vars = []
     for numerators, denominator, _ in RATIO_METRICS:
         ratio_vars.extend(numerators)
-        ratio_vars.append(denominator)
-    # Census caps a single request at 50 variables. Currently ~20.
+        ratio_vars.extend(denominator if isinstance(denominator, tuple) else (denominator,))
+    # Census caps a single request at 50 variables.
     all_vars = list(VARIABLE_MAP) + [COMMUTE_AGGREGATE_MINUTES, COMMUTE_WORKER_COUNT] + ratio_vars
     variables = ",".join(dict.fromkeys(all_vars))
     resp = requests.get(
@@ -222,7 +227,12 @@ def fetch_metrics(year: int, api_key: str) -> list[dict]:
             )
 
         for numerators, denominator, (metric_key, label, unit, category) in RATIO_METRICS:
-            pct = _ratio([row[idx[n]] for n in numerators], row[idx[denominator]])
+            if isinstance(denominator, tuple):
+                total, not_computed = (row[idx[var]] for var in denominator)
+                denominator_raw = _computed_renter_count(total, not_computed)
+            else:
+                denominator_raw = row[idx[denominator]]
+            pct = _ratio([row[idx[n]] for n in numerators], denominator_raw)
             if pct is None:
                 continue
             results.append(
@@ -259,6 +269,15 @@ def fetch_metrics(year: int, api_key: str) -> list[dict]:
     return results
 
 
+def _computed_renter_count(total, not_computed) -> float | None:
+    """Keep renter households for which the Census can compute a rent-to-income share."""
+    try:
+        total, not_computed = float(total), float(not_computed)
+    except (TypeError, ValueError):
+        return None
+    return total - not_computed if 0 <= not_computed < total else None
+
+
 def upsert(db, rows: list[dict], progress: bool = False) -> dict:
     """Write observations, replacing any existing row for the same
     (location, metric, period).
@@ -274,7 +293,6 @@ def upsert(db, rows: list[dict], progress: bool = False) -> dict:
     """
     locations = db.query(models.Location).filter(models.Location.state == "NJ").all()
     by_fips = {loc.fips: loc for loc in locations}
-    by_name = {loc.name.strip().lower(): loc for loc in locations}
 
     periods = {row["period"] for row in rows}
     metric_keys = {row["metric_key"] for row in rows}
@@ -295,20 +313,18 @@ def upsert(db, rows: list[dict], progress: bool = False) -> dict:
     updated, to_insert, unmatched = 0, [], set()
 
     for row in rows:
-        location = by_fips.get(row["fips"]) or by_name.get(row["match_name"])
+        location = by_fips.get(row["fips"])
         if not location:
-            unmatched.add(row["match_name"])
+            unmatched.add(row.get("match_name", row["fips"]))
             continue
-
-        # Fallback matched by name, so bring its FIPS up to date.
-        if location.fips != row["fips"]:
-            location.fips = row["fips"]
-            by_fips[row["fips"]] = location
 
         key = (location.id, row["metric_key"], row["period"])
         existing = existing_by_key.get(key)
         if existing:
             existing.value = row["value"]
+            existing.category = row["category"]
+            existing.label = row["label"]
+            existing.unit = row["unit"]
             existing.source = row["source"]
             existing.source_url = row["source_url"]
             # Reset provenance on update. A row overwritten with measured
