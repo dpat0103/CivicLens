@@ -43,16 +43,6 @@ class MetricSeries(BaseModel):
     provenance: Optional[str] = None
 
 
-class MetricCoverage(BaseModel):
-    """How much of the composite actually had data behind it. Two scores are
-    only comparable when their coverage is comparable."""
-
-    metrics_used: int
-    metrics_total: int
-    weight_covered: float
-    missing_metrics: list[str] = []
-
-
 class HeadlineChange(BaseModel):
     metric_key: str
     label: str
@@ -63,9 +53,6 @@ class HeadlineChange(BaseModel):
 
 class AreaReport(BaseModel):
     location: LocationOut
-    growth_score: float
-    growth_score_label: str
-    metric_coverage: MetricCoverage
     categories: dict[str, list[MetricSeries]]
     headline_changes: list[HeadlineChange]
 
@@ -83,8 +70,6 @@ class ComparisonValue(BaseModel):
 
 class CompareRow(BaseModel):
     location: LocationOut
-    growth_score: float
-    metric_coverage: MetricCoverage
     metrics: dict[str, Optional[float]]
     metric_details: dict[str, ComparisonValue]
 

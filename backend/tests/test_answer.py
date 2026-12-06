@@ -75,7 +75,7 @@ def test_place_name_containing_a_metric_word_is_not_a_metric(db):
 
 
 def test_explanatory_question_uses_retrieval(db):
-    result = answer_question(db, "Why is the growth score what it is in Camden?", llm=ExtractiveLLM())
+    result = answer_question(db, "Why did the median rent change in Camden?", llm=ExtractiveLLM())
     assert result["intent"] == "explanatory"
     assert result["retrieval"]["used"] is True
     assert result["retrieval"]["generator"] == "extractive"
@@ -83,11 +83,19 @@ def test_explanatory_question_uses_retrieval(db):
 
 
 def test_methodology_question_without_a_place_uses_only_methodology_docs(db):
-    result = answer_question(db, "How is the Growth Score calculated?", llm=ExtractiveLLM())
+    result = answer_question(db, "How are percent changes calculated?", llm=ExtractiveLLM())
     assert result["intent"] == "methodology"
     assert result["retrieval"]["chunks"]
     assert all(c.startswith("meth:") for c in result["retrieval"]["chunks"])
     assert result["provenance"] == "n/a"
+
+
+def test_retired_growth_score_is_not_explained(db):
+    # The composite score was removed from the site (#2, #14). Ask must not
+    # describe a number visitors can no longer see.
+    result = answer_question(db, "How is the Growth Score calculated?", llm=ExtractiveLLM())
+    assert "growth score" not in result["answer"].lower()
+    assert "meth:growth_score" not in result["retrieval"]["chunks"]
 
 
 def test_question_about_an_untracked_topic_is_refused_with_suggestions(db):

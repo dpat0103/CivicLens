@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from .. import models, schemas, scoring
+from .. import models, schemas
 from ..observations import comparison_periods, comparison_value, load_series
 
 router = APIRouter(prefix="/compare", tags=["compare"])
@@ -48,7 +48,6 @@ def compare_locations(
     for code in fips:
         location = by_fips[code]
         series_by_key = town_series[location.id]
-        score, _, coverage = scoring.compute_growth_score(series_by_key)
         details = {
             key: comparison_value(series_by_key[key], periods[key], series_by_key.get("population"))
             for key in keys
@@ -57,8 +56,6 @@ def compare_locations(
         rows.append(
             {
                 "location": location,
-                "growth_score": score,
-                "metric_coverage": coverage,
                 "metrics": {
                     key: series_by_key[key]["latest_value"] if key in series_by_key else None for key in keys
                 },

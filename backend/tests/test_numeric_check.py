@@ -82,7 +82,7 @@ def test_number_repeated_from_context_passes(db):
 
 
 def test_extractive_generator_always_passes(db):
-    result = answer_question(db, "Why is the growth score what it is in Camden?", llm=ExtractiveLLM())
+    result = answer_question(db, "Why did the median rent change in Camden?", llm=ExtractiveLLM())
     assert result["numeric_check"] == "passed"
 
 

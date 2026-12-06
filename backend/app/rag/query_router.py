@@ -193,7 +193,6 @@ METHODOLOGY_MARKERS = [
     "margin of error",
     "simulated",
     "real data",
-    "growth score work",
 ]
 
 COMPARE_MARKERS = ["compare", "versus", " vs ", " vs. ", "better than", "difference between", "or "]
@@ -305,7 +304,7 @@ def route(query: str, place_count: int) -> RoutedQuery:
 
     if place_count == 0 and any(m in text for m in METHODOLOGY_MARKERS):
         return RoutedQuery(
-            Intent.METHODOLOGY, metrics, place_count, "asks about the data or the scoring method itself"
+            Intent.METHODOLOGY, metrics, place_count, "asks about the data or how it is measured"
         )
 
     # Two or more places plus a known metric is a comparison of values, so

@@ -26,14 +26,14 @@ ROUTING_CASES = [
     ("which is a better place for income, or", 2, Intent.COMPARE),
     ("why do and have the same employment", 2, Intent.COMPARE),
     # EXPLANATORY: asks why, or for an overview of one place
-    ("why is the growth score what it is in", 1, Intent.EXPLANATORY),
+    ("why is the rent what it is in", 1, Intent.EXPLANATORY),
     ("explain the employment numbers in", 1, Intent.EXPLANATORY),
     ("tell me about housing in", 1, Intent.EXPLANATORY),
     ("how is doing", 1, Intent.EXPLANATORY),
     ("what is going on in", 1, Intent.EXPLANATORY),
     ("why does score lower than", 2, Intent.EXPLANATORY),
     # METHODOLOGY: about the data itself, no place named
-    ("how is the growth score calculated", 0, Intent.METHODOLOGY),
+    ("how are percent changes calculated", 0, Intent.METHODOLOGY),
     ("where does the data come from", 0, Intent.METHODOLOGY),
     ("is the data simulated or real data", 0, Intent.METHODOLOGY),
     ("what is the margin of error", 0, Intent.METHODOLOGY),

@@ -58,7 +58,8 @@ def test_list_and_search_locations(client):
 def test_report_shape(client):
     report = client.get("/locations/3401732250/report").json()
     assert report["location"]["name"] == "Hoboken"
-    assert report["metric_coverage"]["metrics_used"] == 6
+    assert "growth_score" not in report
+    assert "metric_coverage" not in report
     assert set(report["categories"]) == {"population", "housing", "employment", "transportation"}
     rent = next(s for s in report["categories"]["housing"] if s["metric_key"] == "median_rent")
     assert rent["latest_value"] == 2689
