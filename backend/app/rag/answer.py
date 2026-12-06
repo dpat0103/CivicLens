@@ -362,8 +362,17 @@ def _answer_via_retrieval(db, question, places, intent, embedder, llm, categorie
 
     context = "\n---\n".join(h.row.text for h in ordered)
     user = f"CONTEXT:\n{context}\n\nQUESTION: {question}"
-    answer = llm.generate(SYSTEM_PROMPT, user)
-    generator = llm.name
+    try:
+        answer = llm.generate(SYSTEM_PROMPT, user)
+        generator = llm.name
+    except Exception:
+        # A provider outage or timeout should cost answer quality, not the
+        # request. The extractive generator needs no network and can only
+        # repeat retrieved sentences, so it is always a safe substitute.
+        logger.exception("generator %s failed; using extractive fallback", llm.name)
+        llm = ExtractiveLLM()
+        answer = llm.generate(SYSTEM_PROMPT, user)
+        generator = llm.name
 
     # Routing keeps value questions away from the model, but the context
     # here is full of figures and a model can still misquote one. Every
