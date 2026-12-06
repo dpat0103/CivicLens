@@ -36,6 +36,16 @@ def test_health_reports_database(client):
     assert body["status"] in ("ok", "degraded")
 
 
+def test_locations_filter_by_exact_fips(client):
+    found = client.get("/locations", params=[("fips", "3401732250"), ("fips", "3401703580")]).json()
+    assert sorted(loc["name"] for loc in found) == ["Bayonne", "Hoboken"]
+
+
+def test_locations_fips_filter_is_capped(client):
+    too_many = [("fips", str(n)) for n in range(7)]
+    assert client.get("/locations", params=too_many).status_code == 422
+
+
 def test_list_and_search_locations(client):
     everything = client.get("/locations").json()
     assert len(everything) == 15
