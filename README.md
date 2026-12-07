@@ -10,10 +10,12 @@ CivicLens helps residents see how their New Jersey town is changing and compare 
 
 ## What residents can see
 
-- A housing story that puts rent, household income, and renter cost burden together.
-- Side-by-side town comparisons with matched reporting periods, a shared baseline when available, and links to the sources.
-- Annual residential tax bills and housing units authorized or certified for occupancy. State reporting gaps stay visible.
-- An Ask tool for source-backed lookups, town comparisons, and methodology questions. A historical question cites the requested year or says the observation is unavailable.
+- **Town reports** that rank every figure against all New Jersey towns, with the county and state medians, a rent-versus-income summary and a trend line per indicator.
+- **Rankings** of all 564 towns on any indicator, filterable by county and downloadable as CSV. Countywide labour figures rank the 21 counties; construction ranks per 1,000 residents.
+- **Comparisons** of up to six towns on matched reporting periods, with a shared baseline when every town has one.
+- **Ask**, for source-backed lookups, comparisons and methodology questions. Questions outside the data get a refusal.
+
+Design decisions and the competitive review behind them are in [docs/design.md](docs/design.md).
 
 ## How CivicLens works
 
@@ -32,6 +34,8 @@ Census county-subdivision FIPS codes identify municipalities. Countywide BLS lab
 ### Rebuilding trust in the data
 
 An old seeded dataset mixed generated municipal employment with measured county totals in the same time series. The release pipeline now rebuilds from official sources, detects known demo fingerprints even when mislabeled as measured, and checks countywide labor values before publishing. The verified staging run contained **63,899 measured observations across 564 municipalities**. The transfer to an empty PostgreSQL target is transactional. See the [data release runbook](docs/data-release.md).
+
+`GET /metrics` lists indicators with the period their statewide ranking uses, `GET /metrics/{key}/rankings` returns every town in that period, and each town report carries a rank, percentile and state distribution per indicator. A newer release becomes the ranking period only once half the towns have reported it.
 
 The Compare endpoint now fetches locations and metric histories in **two database queries**. The previous code issued 12 queries for a six-town comparison. A regression test checks the fixed query count and verifies that towns use the same vintage when their latest releases differ.
 
