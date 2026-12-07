@@ -4,6 +4,7 @@ Three groups of endpoints:
 
     /locations   municipality list, search, and per-municipality reports
     /compare     several municipalities side by side
+    /metrics     indicator catalog and statewide rankings
     /ask         natural-language questions (see app.rag)
 
 Table creation runs at import. That is fine for SQLite and for a schema this
@@ -20,7 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from .database import Base, engine
-from .routers import locations, compare, ask
+from .routers import locations, compare, ask, metrics
 from .rag import store as _rag_store  # noqa: F401  registers the rag_chunks table
 
 Base.metadata.create_all(bind=engine)
@@ -56,6 +57,7 @@ app.add_middleware(
 app.include_router(locations.router)
 app.include_router(compare.router)
 app.include_router(ask.router)
+app.include_router(metrics.router)
 
 
 @app.get("/ping", tags=["health"])

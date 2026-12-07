@@ -50,10 +50,65 @@ class HeadlineChange(BaseModel):
     latest_period: Optional[int] = None
 
 
+class Distribution(BaseModel):
+    min: Optional[float] = None
+    p10: Optional[float] = None
+    p25: Optional[float] = None
+    median: Optional[float] = None
+    p75: Optional[float] = None
+    p90: Optional[float] = None
+    max: Optional[float] = None
+
+
+class MetricContext(BaseModel):
+    """Where one of a town's figures falls among New Jersey towns (or counties)."""
+
+    period: int
+    scope: str  # "municipality" | "county"
+    measure: str  # "value" | "per_1000"
+    value: float  # the compared value: per 1,000 residents when measure is per_1000
+    rank: int  # 1 is the highest
+    count: int
+    percentile: Optional[int] = None  # share of the others with a lower value
+    state: Distribution
+    county_median: Optional[float] = None
+    county_rank: Optional[int] = None
+    county_count: Optional[int] = None
+
+
+class MetricInfo(BaseModel):
+    metric_key: str
+    label: str
+    unit: Optional[str] = None
+    category: str
+    period: int  # the period rankings use
+    periods: list[int]
+    scope: str
+    measure: str
+
+
+class RankingRow(BaseModel):
+    fips: str
+    name: str
+    county: Optional[str] = None
+    value: float
+    compared_value: float
+    rank: int
+    provenance: str
+
+
+class Rankings(BaseModel):
+    metric: MetricInfo
+    period: int
+    summary: Distribution
+    rows: list[RankingRow]
+
+
 class AreaReport(BaseModel):
     location: LocationOut
     categories: dict[str, list[MetricSeries]]
     headline_changes: list[HeadlineChange]
+    context: dict[str, MetricContext] = {}
 
 
 class ComparisonValue(BaseModel):

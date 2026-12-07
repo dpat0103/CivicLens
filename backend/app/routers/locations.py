@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_
 
 from ..database import get_db
-from .. import models, schemas, series
+from .. import models, schemas, series, statewide
 from ..observations import load_series
 
 router = APIRouter(prefix="/locations", tags=["locations"])
@@ -58,4 +58,7 @@ def get_area_report(fips: str, db: Session = Depends(get_db)):
         "location": location,
         "categories": categories,
         "headline_changes": changes,
+        "context": statewide.town_context(
+            db, location, {key: metric["latest_period"] for key, metric in series_by_key.items()}
+        ),
     }
