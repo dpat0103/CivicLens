@@ -224,7 +224,6 @@ export interface CorpusStats {
   total_chunks: number;
   by_kind: Record<string, number>;
   embedding_provider: string[];
-  pgvector_enabled: boolean;
 }
 
 export function askQuestion(question: string): Promise<AskResponse> {

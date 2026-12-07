@@ -132,4 +132,3 @@ class CorpusStats(BaseModel):
     total_chunks: int
     by_kind: dict[str, int]
     embedding_provider: list[str]
-    pgvector_enabled: bool

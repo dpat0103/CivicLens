@@ -11,17 +11,15 @@ the same indexes the rest of the API already uses.
 
 The corpus is small by design (locations x categories, plus a handful of
 methodology docs), so cosine similarity is computed in NumPy over the
-candidate set after metadata filtering. At 565 New Jersey municipalities
-that is roughly 3k vectors, which is microseconds of work and far cheaper
-than a network hop to an external index. If the corpus ever grows past the
-point where that holds, `PGVECTOR_ENABLED=1` switches the ranking step to a
-pgvector index on Neon without changing anything above this layer.
+candidate set after metadata filtering. At 564 New Jersey municipalities
+that is a little over 2k vectors, cheaper to rank in process than a
+network hop to an external index. A pgvector index would only pay off at a
+much larger corpus, and `search` is the one function it would replace.
 """
 
 from __future__ import annotations
 
 import json
-import os
 
 import numpy as np
 from sqlalchemy import Column, Integer, String, Text, delete, select
@@ -188,5 +186,4 @@ def corpus_stats(db: Session) -> dict:
         "total_chunks": len(rows),
         "by_kind": by_kind,
         "embedding_provider": sorted(providers),
-        "pgvector_enabled": os.getenv("PGVECTOR_ENABLED", "0") == "1",
     }

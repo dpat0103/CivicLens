@@ -16,9 +16,12 @@ also what the test suite runs against, which keeps assertions deterministic.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from typing import Protocol
+
+logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """You are the CivicLens data assistant. You explain public \
 statistics about New Jersey municipalities.
@@ -148,12 +151,20 @@ class AnthropicLLM:
 
 
 def get_llm() -> LLMProvider:
+    """Resolve the generator from LLM_PROVIDER.
+
+    A configured provider with no key degrades to the extractive generator
+    with a warning rather than failing every request: a missing secret on a
+    deploy should cost answer quality, not the endpoint. An unknown provider
+    name is a typo and still fails loudly.
+    """
     provider = os.getenv("LLM_PROVIDER", "extractive").lower()
     if provider == "anthropic":
-        return AnthropicLLM(
-            os.getenv("ANTHROPIC_API_KEY", ""),
-            os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-6"),
-        )
+        key = os.getenv("ANTHROPIC_API_KEY", "")
+        if not key:
+            logger.warning("LLM_PROVIDER=anthropic but ANTHROPIC_API_KEY is unset; using extractive")
+            return ExtractiveLLM()
+        return AnthropicLLM(key, os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-6"))
     if provider == "extractive":
         return ExtractiveLLM()
     raise ValueError(f"Unknown LLM_PROVIDER '{provider}'")
