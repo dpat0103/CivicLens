@@ -27,7 +27,6 @@ from dataclasses import dataclass, field
 from sqlalchemy.orm import Session
 
 from .. import models
-from ..scoring import SCORE_WEIGHTS, SATURATION_PCT
 
 CATEGORY_TITLES = {
     "housing": "Housing",
@@ -160,44 +159,18 @@ def build_fact_cards(db: Session) -> list[Chunk]:
     return chunks
 
 
-# Human-readable names for the scored metrics. The corpus is read aloud by
-# the assistant, and "bachelors_or_higher_pct" is a column name, not
-# something to say to a person.
-_METRIC_NAMES = {
-    "population": "population",
-    "median_household_income": "median household income",
-    "median_home_value": "median home value",
-    "bachelors_or_higher_pct": "share of adults with a bachelor's degree",
-    "poverty_rate": "poverty rate",
-    "employment": "countywide employment",
-}
-
-
-def _scoring_doc() -> str:
-    weight_lines = []
-    for key, cfg in SCORE_WEIGHTS.items():
-        sense = "higher is better" if cfg["direction"] == 1 else "lower is better"
-        name = _METRIC_NAMES.get(key, key.replace("_", " "))
-        weight_lines.append(f"{name} at {int(cfg['weight'] * 100)}% ({sense})")
-    return (
-        "The Growth Score is a 0 to 100 composite "
-        "built from the three-year percent change of six weighted indicators: "
-        + ", ".join(weight_lines)
-        + ". "
-        f"Each metric's change is clamped to plus or minus {SATURATION_PCT:.0f}% before scoring, "
-        "so a single outlier cannot dominate the result. The clamped value is mapped onto a "
-        "0 to 100 scale and combined using the weights above, then divided by the total weight "
-        "of the metrics that actually had data. Scores of 75 and above are labeled strong growth, "
-        "60 to 75 moderate growth, 40 to 60 stable, 25 to 40 moderate decline, and below 25 "
-        "strong decline. When a metric is missing its exact three-year data point, the nearest "
-        "earlier observation is used as the baseline instead, and the period actually used is "
-        "reported alongside the change. If no earlier observation exists at all, the metric is "
-        "excluded from the score rather than estimated. Because the score is renormalized over "
-        "whatever weight actually contributed, two municipalities can show the same score while "
-        "being computed from a different number of metrics. Every score is therefore reported "
-        "with its metric coverage, showing how many of the six scored metrics had usable data. "
-        "Always compare coverage alongside the score before comparing two places."
-    )
+CHANGES_DOC = (
+    "CivicLens reports change over time by comparing two observations from the same source. "
+    "American Community Survey figures are five-year estimates, so a change compares the latest "
+    "estimate with the one five years earlier, two periods that share no survey years. For "
+    "example 2020 to 2024 is compared with 2015 to 2019. Annual measures, which are county "
+    "employment and unemployment, property tax bills and housing construction counts, compare "
+    "calendar years. When the exact baseline year is missing, the nearest earlier observation "
+    "is used and the period actually used is shown with the change, so a change is never "
+    "measured over a shorter window than stated. A percent change from a baseline of zero is "
+    "undefined and is not reported. When towns are compared, each indicator uses a reporting "
+    "period every selected town shares, so their figures and percent changes line up."
+)
 
 
 def build_methodology_docs() -> list[Chunk]:
@@ -206,9 +179,9 @@ def build_methodology_docs() -> list[Chunk]:
     layer, so the assistant can explain them instead of guessing."""
     docs: list[tuple[str, str, str]] = [
         (
-            "meth:growth_score",
-            "Growth Score methodology",
-            _scoring_doc(),
+            "meth:changes",
+            "How changes over time are measured",
+            CHANGES_DOC,
         ),
         (
             "meth:bls_geography",

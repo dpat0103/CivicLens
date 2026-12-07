@@ -209,15 +209,13 @@ def check_mixed_series(db, verbose):
 
 
 def check_single_year_metrics(db, verbose):
-    """A metric with only one period cannot produce a percent change, so it
-    contributes nothing to the Growth Score. If enough metrics are
-    single-year, the score collapses onto whatever is left -- and if what's
-    left is countywide, every municipality in a county scores identically."""
+    """A metric with only one period cannot produce a percent change, so
+    town reports and comparisons show it without any trend."""
     print("=" * 72)
     print("6. METRICS WITH ONLY ONE YEAR OF DATA")
     print("=" * 72)
-    print("  One period means no percent change, so these drop out of the")
-    print("  Growth Score entirely.\n")
+    print("  One period means no percent change, so these show no trend")
+    print("  on town reports or comparisons.\n")
 
     rows = (
         db.query(

@@ -22,7 +22,7 @@ from collections import defaultdict
 from sqlalchemy.orm import Session
 
 from .. import models
-from ..scoring import build_series
+from ..series import build_series
 from . import store
 from .corpus import _fmt
 from .embeddings import get_embedder
@@ -263,9 +263,9 @@ def _retrieve(db, question, places, intent, embedder, categories=None):
     """Retrieve with guaranteed coverage of every named place.
 
     A single global top-k fails on comparative questions. Asking why Camden
-    scores below Jersey City pulls the scoring methodology document for both
-    slots and crowds out the municipal fact cards entirely, so the answer ends
-    up explaining how scoring works without ever mentioning either place.
+    differs from Jersey City can fill every slot with methodology notes and
+    crowd out the municipal fact cards entirely, so the answer ends up
+    explaining the method without ever mentioning either place.
 
     So slots are reserved per place: each named municipality contributes its
     own best chunks, and the remainder is filled from the unfiltered pool for

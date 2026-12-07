@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_
 
 from ..database import get_db
-from .. import models, schemas, scoring
+from .. import models, schemas, series
 from ..observations import load_series
 
 router = APIRouter(prefix="/locations", tags=["locations"])
@@ -38,20 +38,16 @@ def get_area_report(fips: str, db: Session = Depends(get_db)):
     if not series_by_key:
         raise HTTPException(status_code=404, detail="No metric data ingested for this location yet")
 
-    score, label, coverage = scoring.compute_growth_score(series_by_key)
-    changes = scoring.headline_changes(series_by_key)
+    changes = series.headline_changes(series_by_key)
 
     categories: dict[str, list[dict]] = defaultdict(list)
-    for series in series_by_key.values():
-        categories[series["category"]].append(series)
+    for metric in series_by_key.values():
+        categories[metric["category"]].append(metric)
     for cat in categories:
         categories[cat].sort(key=lambda s: s["label"])
 
     return {
         "location": location,
-        "growth_score": score,
-        "growth_score_label": label,
-        "metric_coverage": coverage,
         "categories": categories,
         "headline_changes": changes,
     }

@@ -5,9 +5,8 @@ in seed_locations.py: the place endpoint cannot see roughly 155 of New
 Jersey's 564 municipalities.
 
 Fetch several vintages, not one. A single vintage yields no percent change,
-so every ACS indicator drops out of the Growth Score and the composite
-collapses onto countywide employment, which is identical for every
-municipality in a county.
+and the site compares non-overlapping five-year estimates, so a trend needs
+vintages at least five years apart.
 
     python -m ingestion.fetch_census --start-year 2019 --end-year 2023
 
@@ -365,9 +364,8 @@ def upsert(db, rows: list[dict], progress: bool = False) -> dict:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description="Fetch ACS 5-Year Estimates. Fetch SEVERAL years, not one: "
-        "a single year gives no percent change, so every ACS metric "
-        "drops out of the Growth Score and only countywide employment "
-        "is left, which makes every town in a county score identically."
+        "a single year gives no percent change, and trends compare "
+        "estimates at least five years apart."
     )
     parser.add_argument("--year", type=int, help="Single vintage, e.g. 2023.")
     parser.add_argument("--start-year", type=int, help="First vintage, inclusive.")

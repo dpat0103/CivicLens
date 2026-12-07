@@ -29,21 +29,6 @@ export interface MetricPoint {
   value: number;
 }
 
-/**
- * How much of the Growth Score actually had data behind it.
- *
- * The score is renormalised over whatever weight contributed, so two
- * municipalities can share a score while being computed from different
- * numbers of indicators. Coverage is what makes that difference visible;
- * a score shown without it invites a comparison that isn't valid.
- */
-export interface MetricCoverage {
-  metrics_used: number;
-  metrics_total: number;
-  weight_covered: number;
-  missing_metrics: string[];
-}
-
 export interface MetricSeries {
   category: string;
   metric_key: string;
@@ -73,17 +58,12 @@ export interface HeadlineChange {
 
 export interface AreaReport {
   location: Location;
-  growth_score: number;
-  growth_score_label: string;
-  metric_coverage: MetricCoverage;
   categories: Record<string, MetricSeries[]>;
   headline_changes: HeadlineChange[];
 }
 
 export interface CompareRow {
   location: Location;
-  growth_score: number;
-  metric_coverage: MetricCoverage;
   metrics: Record<string, number | null>;
   metric_details?: Record<string, ComparisonValue>;
 }

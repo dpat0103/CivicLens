@@ -4,7 +4,7 @@ from collections import defaultdict
 
 from sqlalchemy.orm import Session
 
-from . import models, scoring
+from . import models, series as series_lib
 
 STATE_HOUSING_KEYS = {"average_property_tax", "housing_units_authorized", "housing_units_certified"}
 CONSTRUCTION_KEYS = {"housing_units_authorized", "housing_units_certified"}
@@ -31,7 +31,7 @@ def load_series(db: Session, location_ids: list[int]) -> dict[int, dict]:
     locations = defaultdict(dict)
     for (location_id, key), observations in grouped.items():
         latest = observations[-1]
-        series = scoring.build_series(
+        series = series_lib.build_series(
             [(row.period, row.value) for row in observations],
             latest.category,
             key,
