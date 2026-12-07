@@ -29,63 +29,6 @@ export function formatPct(value: number | null | undefined): string {
   return `${sign}${value.toFixed(1)}%`;
 }
 
-export const CATEGORY_LABELS: Record<string, string> = {
-  population: "People and income",
-  housing: "Housing",
-  employment: "Work",
-  transportation: "Getting around",
-  safety: "Safety",
-};
-
-export const CATEGORY_ORDER = [
-  "population",
-  "housing",
-  "employment",
-  "transportation",
-  "safety",
-];
-
-// Metrics where a decrease is the desirable direction.
-export const INVERTED_METRICS = new Set([
-  "property_crime_rate",
-  "violent_crime_rate",
-  "unemployment_rate",
-  "avg_commute_minutes",
-  "poverty_rate",
-  "rent_burden_pct",
-  "vacancy_rate",
-]);
-
-export const METRIC_NOTES: Record<string, string> = {
-  median_rent:
-    "Median monthly gross rent, including utilities paid by the tenant.",
-  median_home_value:
-    "Median value of owner-occupied homes, as estimated by their owners.",
-  rent_burden_pct:
-    "Median share of household income going to rent. Above 30% is generally considered burdened.",
-  homeownership_rate:
-    "Share of occupied homes lived in by their owner rather than rented.",
-  vacancy_rate: "Share of all housing units that are unoccupied.",
-  median_household_income:
-    "Midpoint of household income. Half of households earn more, half less.",
-  per_capita_income:
-    "Total income divided by every resident, including children.",
-  poverty_rate:
-    "Share of residents with income below the federal poverty threshold.",
-  bachelors_or_higher_pct:
-    "Share of adults 25 and over holding at least a bachelor's degree.",
-  median_age: "Midpoint of resident ages.",
-  population: "Total residents.",
-  employment:
-    "People employed across the whole county, not this municipality alone.",
-  unemployment_rate:
-    "Countywide share of the labour force actively seeking work.",
-  avg_commute_minutes:
-    "Mean one-way travel time to work for residents who commute.",
-  transit_commute_pct:
-    "Share of commuters travelling to work by public transport.",
-};
-
 export const INTENT_LABELS: Record<string, string> = {
   lookup: "Database query",
   compare: "Database query",

@@ -28,6 +28,10 @@
   --seq-4: #3b70a8;
   --seq-5: #1a4f8b;
 
+  /* Categorical chart series, checked for colour-vision separation. */
+  --series-1: #2f6db0;
+  --series-2: #c26a1b;
+
   --flag: #8a5d0a;
   --flag-soft: #fdf5e4;
 }
@@ -54,6 +58,8 @@
   --color-seq-3: var(--seq-3);
   --color-seq-4: var(--seq-4);
   --color-seq-5: var(--seq-5);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
   --color-flag: var(--flag);
   --color-flag-soft: var(--flag-soft);
 }

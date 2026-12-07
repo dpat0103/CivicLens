@@ -33,6 +33,13 @@ const ENTRY_POINTS = [
     cta: "See Montclair",
   },
   {
+    eyebrow: "Rankings",
+    title: "Every town, ranked",
+    body: "Sort all 564 towns by rent, income, tax bills or new housing per resident. Filter by county and download the table.",
+    href: "/rankings",
+    cta: "Open rankings",
+  },
+  {
     eyebrow: "Compare",
     title: "Montclair and Bloomfield",
     body: "Two neighbouring Essex County towns side by side on rent, income, taxes and new housing, using periods both towns report.",
@@ -132,7 +139,7 @@ export default function HomePage() {
 
       <Container className="py-16">
         <h2 className="sr-only">Ways to explore</h2>
-        <div className="grid gap-px overflow-hidden border border-rule bg-rule md:grid-cols-3">
+        <div className="grid gap-px overflow-hidden border border-rule bg-rule sm:grid-cols-2 lg:grid-cols-4">
           {ENTRY_POINTS.map((entry) => (
             <Link key={entry.href} href={entry.href} className="group flex flex-col bg-surface p-7 transition-colors hover:bg-accent-soft/40">
               <span className="eyebrow">{entry.eyebrow}</span>

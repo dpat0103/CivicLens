@@ -50,10 +50,64 @@ export interface HeadlineChange {
   latest_period: number | null;
 }
 
+export interface Distribution {
+  min: number | null;
+  p10: number | null;
+  p25: number | null;
+  median: number | null;
+  p75: number | null;
+  p90: number | null;
+  max: number | null;
+}
+
+/** Where one of a town's figures falls among NJ towns, or among counties for countywide figures. */
+export interface MetricContext {
+  period: number;
+  scope: "municipality" | "county";
+  measure: "value" | "per_1000";
+  value: number;
+  rank: number;
+  count: number;
+  percentile: number | null;
+  state: Distribution;
+  county_median: number | null;
+  county_rank: number | null;
+  county_count: number | null;
+}
+
 export interface AreaReport {
   location: Location;
   categories: Record<string, MetricSeries[]>;
   headline_changes: HeadlineChange[];
+  context: Record<string, MetricContext>;
+}
+
+export interface MetricInfo {
+  metric_key: string;
+  label: string;
+  unit: string | null;
+  category: string;
+  period: number;
+  periods: number[];
+  scope: "municipality" | "county";
+  measure: "value" | "per_1000";
+}
+
+export interface RankingRow {
+  fips: string;
+  name: string;
+  county: string | null;
+  value: number;
+  compared_value: number;
+  rank: number;
+  provenance: string;
+}
+
+export interface Rankings {
+  metric: MetricInfo;
+  period: number;
+  summary: Distribution;
+  rows: RankingRow[];
 }
 
 export interface CompareRow {
@@ -131,6 +185,14 @@ export function getLocationsByFips(fipsList: string[]): Promise<Location[]> {
 
 export function getAreaReport(fips: string): Promise<AreaReport> {
   return request<AreaReport>(`/locations/${fips}/report`);
+}
+
+export function listMetrics(): Promise<MetricInfo[]> {
+  return request<MetricInfo[]>("/metrics");
+}
+
+export function getRankings(metricKey: string): Promise<Rankings> {
+  return request<Rankings>(`/metrics/${encodeURIComponent(metricKey)}/rankings`);
 }
 
 export function compareLocations(fipsList: string[]): Promise<CompareResponse> {

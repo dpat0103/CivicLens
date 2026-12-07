@@ -148,10 +148,6 @@ export default function AskPanel({
 
   return (
     <div className="border border-rule bg-surface p-5 sm:p-6">
-      {locationName && (
-        <h2 className="serif mb-4 text-xl font-semibold text-ink">Ask about {locationName}</h2>
-      )}
-
       <div className="flex gap-2">
         <input
           type="text"
