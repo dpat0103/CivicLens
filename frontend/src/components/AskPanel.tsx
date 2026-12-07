@@ -8,6 +8,7 @@ import {
   type AskResponse,
   type Citation,
 } from "@/lib/api";
+import { buttonClass, inputClass } from "@/components/ui";
 import {
   INTENT_LABELS,
   answerExplanation,
@@ -146,28 +147,27 @@ export default function AskPanel({
   }, [initialQuestion]);
 
   return (
-    <div className="border border-rule bg-surface p-6">
-      <h2 className="serif text-lg text-ink">Ask about this data</h2>
-      <p className="mt-1 text-sm text-ink-muted">
-        Figures come from a database query. Explanations come from indexed
-        records.
-      </p>
+    <div className="border border-rule bg-surface p-5 sm:p-6">
+      {locationName && (
+        <h2 className="serif mb-4 text-xl font-semibold text-ink">Ask about {locationName}</h2>
+      )}
 
-      <div className="mt-4 flex gap-2">
+      <div className="flex gap-2">
         <input
           type="text"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && submit(question)}
-          placeholder="Ask about a municipality"
-          className="w-full border border-rule-strong bg-surface px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-accent"
+          aria-label="Question"
+          placeholder={locationName ? `Ask about ${locationName}` : "e.g. What is the median rent in Hoboken?"}
+          className={`${inputClass} py-3 text-base`}
         />
         <button
           onClick={() => submit(question)}
           disabled={loading || !question.trim()}
-          className="shrink-0 bg-accent px-5 py-3 text-sm font-medium text-white transition-colors hover:opacity-90 disabled:bg-rule disabled:text-ink-faint"
+          className={`${buttonClass.primary} shrink-0 px-5`}
         >
-          {loading ? "Asking..." : "Ask"}
+          {loading ? "Asking…" : "Ask"}
         </button>
       </div>
 
@@ -180,7 +180,7 @@ export default function AskPanel({
                 setQuestion(s);
                 submit(s);
               }}
-              className="border border-rule px-3 py-1.5 text-xs text-ink-muted transition-colors hover:border-accent hover:text-accent"
+              className="rounded-full border border-rule px-3 py-1.5 text-xs text-ink-muted transition-colors hover:border-accent hover:text-accent"
             >
               {s}
             </button>

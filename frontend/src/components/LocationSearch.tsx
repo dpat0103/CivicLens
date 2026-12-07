@@ -3,24 +3,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { listLocations, type Location } from "@/lib/api";
+import { inputClass } from "@/components/ui";
 
 type Props = {
-  /** "navigate" opens the municipality's report. "select" hands it back to
-   *  the parent instead, which is what the compare page needs so it can
-   *  collect several municipalities rather than leaving the page on the
-   *  first pick. */
+  /** "navigate" opens the town's report; "select" passes it to onSelect. */
   mode?: "navigate" | "select";
   onSelect?: (loc: Location) => void;
   placeholder?: string;
-  /** FIPS codes already chosen, hidden from results so a municipality can't
-   *  be added to a comparison twice. */
+  /** FIPS codes to leave out of the results. */
   exclude?: string[];
 };
 
 export default function LocationSearch({
   mode = "navigate",
   onSelect,
-  placeholder = "Search a municipality",
+  placeholder = "Search for a town",
   exclude = [],
 }: Props) {
   const router = useRouter();
@@ -107,8 +104,18 @@ export default function LocationSearch({
   return (
     <div ref={containerRef} className="relative">
       <label htmlFor="municipality-search" className="sr-only">
-        Search for a municipality
+        Search for a town
       </label>
+      <svg
+        aria-hidden="true"
+        width="16"
+        height="16"
+        viewBox="0 0 16 16"
+        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint"
+      >
+        <circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+        <path d="M11 11l3.5 3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
       <input
         id="municipality-search"
         type="text"
@@ -120,11 +127,11 @@ export default function LocationSearch({
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={onKeyDown}
         placeholder={placeholder}
-        className="w-full border border-rule-strong bg-surface px-4 py-3 text-base text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-accent"
+        className={`${inputClass} py-3 pl-10 text-base`}
       />
 
       {loading && !listOpen && (
-        <p className="absolute right-4 top-3.5 text-sm text-ink-faint">
+        <p className="absolute right-4 top-1/2 -translate-y-1/2 text-sm text-ink-faint">
           Searching…
         </p>
       )}
@@ -133,11 +140,11 @@ export default function LocationSearch({
         <ul
           id="municipality-results"
           role="listbox"
-          className="absolute z-20 mt-1 w-full border border-rule bg-surface shadow-sm"
+          className="absolute z-30 mt-1 w-full overflow-hidden rounded-sm border border-rule bg-surface shadow-lg shadow-ink/5"
         >
           {visible.length === 0 && (
             <li className="px-4 py-3 text-sm text-ink-muted">
-              No municipality matches “{query.trim()}”.
+              No town matches “{query.trim()}”.
             </li>
           )}
           {visible.map((loc, i) => (

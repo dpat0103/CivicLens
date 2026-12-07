@@ -1,7 +1,7 @@
 import CompareView from "@/components/CompareView";
 
 export const metadata = {
-  title: "Compare towns | CivicLens",
+  title: "Compare towns",
   description:
     "Put two to six New Jersey municipalities side by side on rent, income, property taxes, new housing and commuting, using matched reporting periods.",
 };
