@@ -1,5 +1,5 @@
 import type { CompareResponse } from "@/lib/api";
-import { formatPct, formatValue, METRIC_NOTES } from "@/lib/format";
+import { formatChange, formatValue, METRIC_NOTES, periodLabel } from "@/lib/format";
 
 const METRIC_META: Record<string, { label: string; unit: string | null }> = {
   population: { label: "Population", unit: "count" },
@@ -23,15 +23,7 @@ const METRIC_META: Record<string, { label: string; unit: string | null }> = {
   housing_units_certified: { label: "Housing units certified for occupancy", unit: "count" },
 };
 
-const ANNUAL_METRICS = new Set([
-  "average_property_tax", "housing_units_authorized", "housing_units_certified",
-  "employment", "unemployment_rate",
-]);
 const REMOVED_METRICS = new Set(["new_housing_permits", "property_crime_rate", "violent_crime_rate"]);
-
-function periodLabel(period: number, key: string) {
-  return ANNUAL_METRICS.has(key) ? String(period) : `${period - 4}–${period}`;
-}
 
 export default function CompareTable({ data }: { data: CompareResponse }) {
   const { metric_keys, rows } = data;
@@ -88,11 +80,8 @@ export default function CompareTable({ data }: { data: CompareResponse }) {
                           <span className="block text-xs text-ink-muted">{periodLabel(detail.period, key)}</span>
                           {baseline != null && detail.baseline_period != null && (
                             <span className="block text-xs text-ink-muted">
-                              {meta.unit === "%"
-                                ? `${(detail.value - baseline).toFixed(1)} percentage points`
-                                : baseline === 0
-                                  ? `from ${formatValue(baseline, meta.unit)}`
-                                  : formatPct((detail.value / baseline - 1) * 100)}
+                              {formatChange(detail.value, baseline, meta.unit) ??
+                                `from ${formatValue(baseline, meta.unit)}`}
                               {" since "}{periodLabel(detail.baseline_period, key)}
                             </span>
                           )}

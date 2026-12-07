@@ -20,7 +20,7 @@ const plexSerif = IBM_Plex_Serif({
 export const metadata: Metadata = {
   title: "CivicLens: Compare any New Jersey town",
   description:
-    "Compare rent, home values, income and commute times across all 564 New Jersey towns, side by side, using official Census and Labor Department data.",
+    "Compare rent, income, property taxes, new housing and commute times across all 564 New Jersey towns, side by side, using official Census, Labor Department and New Jersey state data.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -40,8 +40,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="mx-auto max-w-6xl px-6 py-8">
             <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">
               Built from the U.S. Census Bureau American Community Survey 5-Year
-              Estimates and the Bureau of Labor Statistics Local Area
-              Unemployment Statistics program. Figures are estimates and carry
+              Estimates, the Bureau of Labor Statistics Local Area Unemployment
+              Statistics program, and New Jersey Department of Community Affairs
+              property tax and construction reports. Survey estimates carry
               margins of error that widen for smaller municipalities.
             </p>
             <p className="mt-3 text-sm text-ink-faint">

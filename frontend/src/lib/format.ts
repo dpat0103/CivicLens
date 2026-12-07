@@ -29,6 +29,50 @@ export function formatPct(value: number | null | undefined): string {
   return `${sign}${value.toFixed(1)}%`;
 }
 
+// Calendar-year measures: county labor statistics (BLS), tax bills and
+// housing construction (NJ DCA). Every other metric is an American
+// Community Survey five-year estimate labelled by its final year.
+export const ANNUAL_METRICS = new Set([
+  "average_property_tax",
+  "housing_units_authorized",
+  "housing_units_certified",
+  "employment",
+  "unemployment_rate",
+]);
+
+/** "2024" for an annual measure, "2020–2024" for a five-year estimate. */
+export function periodLabel(period: number, key: string): string {
+  return ANNUAL_METRICS.has(key) ? String(period) : `${period - 4}–${period}`;
+}
+
+/**
+ * A change between two observations, in the form a reader can compare:
+ * percentage points for indicators that are already percentages ("+2.1
+ * pts" rather than "+18.4%" of a rate), and a percent change otherwise.
+ * Null when the baseline is zero, since a percent change from zero is
+ * undefined.
+ */
+export function formatChange(
+  current: number,
+  baseline: number,
+  unit: string | null | undefined,
+  { short = false }: { short?: boolean } = {},
+): string | null {
+  if (unit === "%") {
+    const points = current - baseline;
+    const sign = points > 0 ? "+" : "";
+    return `${sign}${points.toFixed(1)} ${short ? "pts" : "percentage points"}`;
+  }
+  if (baseline === 0) return null;
+  return formatPct((current / baseline - 1) * 100);
+}
+
+/** The signed size of a change, for choosing its colour. */
+export function changeAmount(current: number, baseline: number, unit: string | null | undefined): number | null {
+  if (unit === "%") return current - baseline;
+  return baseline === 0 ? null : (current / baseline - 1) * 100;
+}
+
 export const CATEGORY_LABELS: Record<string, string> = {
   population: "People and income",
   housing: "Housing",

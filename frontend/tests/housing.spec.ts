@@ -24,3 +24,26 @@ test("a town report explains housing costs and carries the town into Compare", a
   await page.getByRole("link", { name: "Compare with another town" }).click();
   await expect(page.getByRole("button", { name: "Remove Montclair" })).toBeVisible();
 });
+
+test("report cards compare five-year estimates only with non-overlapping periods", async ({ page }) => {
+  await page.goto("/report/3401347500");
+
+  // Median rent has estimates for 2015–2019 and 2020–2024: one change,
+  // between periods that share no survey years.
+  const rent = page.locator("article").filter({ has: page.getByRole("heading", { name: "Median Rent", exact: true }) });
+  await expect(rent).toContainText("2020–2024");
+  await expect(rent).toContainText("since 2015–2019");
+  await expect(rent).not.toContainText("1 yr");
+
+  // Median home value only reaches back to 2015–2019 at its latest of
+  // 2019–2023, so there is no non-overlapping baseline to show.
+  const home = page.locator("article").filter({ has: page.getByRole("heading", { name: "Median Home Value", exact: true }) });
+  await expect(home).toContainText("No earlier non-overlapping estimate");
+
+  // Annual county figures keep year-over-year changes.
+  const employment = page.locator("article").filter({ has: page.getByRole("heading", { name: "Employment", exact: true }) });
+  await expect(employment).toContainText("1 yr");
+  await expect(employment).toContainText("Reported countywide");
+
+  await expect(page.getByRole("contentinfo")).toContainText("New Jersey Department of Community Affairs");
+});

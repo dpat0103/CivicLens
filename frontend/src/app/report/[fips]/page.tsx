@@ -128,8 +128,9 @@ export default async function ReportPage({
         </section>
 
         <p className="mt-10 max-w-[68ch] text-sm leading-relaxed text-ink-faint">
-          Figures are survey estimates covering a five-year window and carry
-          margins of error that widen for smaller municipalities.{" "}
+          Census figures are five-year survey estimates and carry margins of
+          error that widen for smaller towns. Property tax bills, housing
+          construction and county employment are reported by calendar year.{" "}
           <Link
             href="/about"
             className="text-accent underline underline-offset-4"

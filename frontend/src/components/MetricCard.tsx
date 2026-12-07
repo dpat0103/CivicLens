@@ -9,35 +9,75 @@ import {
   YAxis,
 } from "recharts";
 import type { MetricSeries } from "@/lib/api";
-import { formatValue, formatPct, INVERTED_METRICS } from "@/lib/format";
+import {
+  ANNUAL_METRICS,
+  changeAmount,
+  formatChange,
+  formatValue,
+  INVERTED_METRICS,
+  periodLabel,
+} from "@/lib/format";
 
-function movement(pct: number | null | undefined, inverted: boolean) {
-  if (pct === null || pct === undefined) return "neutral" as const;
-  if (Math.abs(pct) < 0.05) return "neutral" as const;
-  const good = inverted ? pct < 0 : pct > 0;
-  return good ? ("favourable" as const) : ("unfavourable" as const);
+type Tone = "favourable" | "unfavourable" | "neutral";
+
+function movement(amount: number | null, inverted: boolean): Tone {
+  if (amount === null || Math.abs(amount) < 0.05) return "neutral";
+  const good = inverted ? amount < 0 : amount > 0;
+  return good ? "favourable" : "unfavourable";
 }
 
-const TONE = {
-  favourable: { hex: "#0e6e62", text: "text-favourable" },
-  unfavourable: { hex: "#9e3b54", text: "text-unfavourable" },
-  neutral: { hex: "#7b8794", text: "text-ink-faint" },
+// Colours come from the design tokens in globals.css, so the chart and the
+// figures beneath it cannot drift apart.
+const TONE: Record<Tone, { color: string; text: string }> = {
+  favourable: { color: "var(--favourable)", text: "text-favourable" },
+  unfavourable: { color: "var(--unfavourable)", text: "text-unfavourable" },
+  neutral: { color: "var(--neutral)", text: "text-ink-faint" },
 };
 
-export default function MetricCard({ series }: { series: MetricSeries }) {
+type Change = { label: string; text: string; tone: Tone };
+
+/**
+ * The changes a card can honestly show.
+ *
+ * Annual measures compare calendar years, so one- and three-year changes
+ * are meaningful. American Community Survey figures are five-year
+ * estimates: consecutive releases share four of their five survey years,
+ * so a "one-year change" mostly measures overlap. Those cards show a
+ * single change from the latest estimate that shares no years with the
+ * current one, the comparison the Method page recommends.
+ */
+function changesFor(series: MetricSeries): Change[] | null {
   const inverted = INVERTED_METRICS.has(series.metric_key);
-  const tone = TONE[movement(series.change_3y_pct, inverted)];
+  const valueAt = (period: number | null) =>
+    period == null ? undefined : series.history.find((point) => point.period === period)?.value;
+
+  const change = (baselinePeriod: number | null, label: string): Change | null => {
+    const baseline = valueAt(baselinePeriod);
+    if (baseline === undefined) return null;
+    const text = formatChange(series.latest_value, baseline, series.unit, { short: true });
+    if (text === null) return null;
+    return { label, text, tone: movement(changeAmount(series.latest_value, baseline, series.unit), inverted) };
+  };
+
+  if (!ANNUAL_METRICS.has(series.metric_key)) {
+    const baseline = series.baseline_5y_period;
+    const fiveYear = baseline == null ? null : change(baseline, `since ${periodLabel(baseline, series.metric_key)}`);
+    return fiveYear ? [fiveYear] : null;
+  }
+
+  const yearLabel = (baseline: number | null, years: number) =>
+    baseline !== null && baseline !== series.latest_period - years ? `since ${baseline}` : `${years} yr`;
+  const annual = [
+    change(series.baseline_1y_period, yearLabel(series.baseline_1y_period, 1)),
+    change(series.baseline_3y_period, yearLabel(series.baseline_3y_period, 3)),
+  ].filter((item): item is Change => item !== null);
+  return annual.length ? annual : null;
+}
+
+export default function MetricCard({ series }: { series: MetricSeries }) {
+  const changes = changesFor(series);
+  const tone = TONE[changes?.at(-1)?.tone ?? "neutral"];
   const gradientId = `grad-${series.metric_key}`;
-
-  // When the exact three-year point was missing, the change was measured
-  // from the nearest earlier observation. Say which year, rather than
-  // calling a four-year change a three-year one.
-  const threeYearLabel =
-    series.baseline_3y_period !== null &&
-    series.baseline_3y_period !== series.latest_period - 3
-      ? `since ${series.baseline_3y_period}`
-      : "3 yr";
-
   const countywide = series.label.includes("Countywide");
 
   return (
@@ -51,7 +91,7 @@ export default function MetricCard({ series }: { series: MetricSeries }) {
             {formatValue(series.latest_value, series.unit)}
           </span>
           <span className="tabular text-xs text-ink-faint">
-            {series.latest_period}
+            {periodLabel(series.latest_period, series.metric_key)}
           </span>
         </div>
         {countywide && (
@@ -69,34 +109,34 @@ export default function MetricCard({ series }: { series: MetricSeries }) {
           >
             <defs>
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={tone.hex} stopOpacity={0.22} />
-                <stop offset="100%" stopColor={tone.hex} stopOpacity={0} />
+                <stop offset="0%" stopColor={tone.color} stopOpacity={0.22} />
+                <stop offset="100%" stopColor={tone.color} stopOpacity={0} />
               </linearGradient>
             </defs>
             <XAxis dataKey="period" hide />
             <YAxis hide domain={["dataMin", "dataMax"]} />
             <Tooltip
-              cursor={{ stroke: "#c4ccd6", strokeWidth: 1 }}
+              cursor={{ stroke: "var(--rule-strong)", strokeWidth: 1 }}
               contentStyle={{
-                border: "1px solid #dfe4ea",
+                border: "1px solid var(--rule)",
                 borderRadius: 0,
                 fontSize: 12,
                 padding: "6px 8px",
                 boxShadow: "none",
               }}
-              labelStyle={{ color: "#8a99a8" }}
+              labelStyle={{ color: "var(--ink-faint)" }}
+              labelFormatter={(period) =>
+                typeof period === "number" ? periodLabel(period, series.metric_key) : String(period)
+              }
               formatter={(value) => [
-                formatValue(
-                  typeof value === "number" ? value : null,
-                  series.unit,
-                ),
+                formatValue(typeof value === "number" ? value : null, series.unit),
                 "",
               ]}
             />
             <Area
               type="monotone"
               dataKey="value"
-              stroke={tone.hex}
+              stroke={tone.color}
               strokeWidth={1.5}
               fill={`url(#${gradientId})`}
             />
@@ -105,20 +145,23 @@ export default function MetricCard({ series }: { series: MetricSeries }) {
       </div>
 
       <dl className="flex divide-x divide-rule border-t border-rule text-sm">
-        <div className="flex-1 px-5 py-2.5">
-          <dt className="text-xs text-ink-faint">1 yr</dt>
-          <dd
-            className={`tabular ${TONE[movement(series.change_1y_pct, inverted)].text}`}
-          >
-            {formatPct(series.change_1y_pct)}
-          </dd>
-        </div>
-        <div className="flex-1 px-5 py-2.5">
-          <dt className="text-xs text-ink-faint">{threeYearLabel}</dt>
-          <dd className={`tabular ${tone.text}`}>
-            {formatPct(series.change_3y_pct)}
-          </dd>
-        </div>
+        {changes ? (
+          changes.map((item) => (
+            <div key={item.label} className="flex-1 px-5 py-2.5">
+              <dt className="text-xs text-ink-faint">{item.label}</dt>
+              <dd className={`tabular ${TONE[item.tone].text}`}>{item.text}</dd>
+            </div>
+          ))
+        ) : (
+          <div className="flex-1 px-5 py-2.5">
+            <dt className="text-xs text-ink-faint">Change</dt>
+            <dd className="text-xs text-ink-faint">
+              {ANNUAL_METRICS.has(series.metric_key)
+                ? "No earlier year to compare"
+                : "No earlier non-overlapping estimate"}
+            </dd>
+          </div>
+        )}
       </dl>
     </article>
   );
