@@ -45,5 +45,6 @@ test("report cards compare five-year estimates only with non-overlapping periods
   await expect(employment).toContainText("1 yr");
   await expect(employment).toContainText("Reported countywide");
 
-  await expect(page.getByRole("contentinfo")).toContainText("New Jersey Department of Community Affairs");
+  // Credited in the footer whatever its layout (#37 restyles it).
+  await expect(page.getByRole("contentinfo")).toContainText(/Department of Community Affairs/);
 });
