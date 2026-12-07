@@ -127,7 +127,7 @@ export default function AskPanel({
         setError(e.message);
       } else {
         setError(
-          "CivicLens is having trouble answering right now. Please try again in a minute.",
+          "No answer came back. The data server may be waking up; try again in a minute.",
         );
       }
     } finally {

@@ -37,8 +37,6 @@ export const CATEGORY_LABELS: Record<string, string> = {
   safety: "Safety",
 };
 
-// Order categories so a report reads as an argument rather than an alphabet:
-// who lives here, what housing costs, what work looks like, how people move.
 export const CATEGORY_ORDER = [
   "population",
   "housing",
@@ -58,8 +56,6 @@ export const INVERTED_METRICS = new Set([
   "vacancy_rate",
 ]);
 
-// Short plain-language notes shown under a metric on request. Written for
-// someone who has not read a Census methodology document.
 export const METRIC_NOTES: Record<string, string> = {
   median_rent:
     "Median monthly gross rent, including utilities paid by the tenant.",
@@ -90,9 +86,6 @@ export const METRIC_NOTES: Record<string, string> = {
     "Share of commuters travelling to work by public transport.",
 };
 
-// Which path produced an answer. Surfaced in the UI because "read from the
-// database" and "written by a model from retrieved context" are different
-// kinds of claim, and the user is entitled to know which one they got.
 export const INTENT_LABELS: Record<string, string> = {
   lookup: "Database query",
   compare: "Database query",
@@ -101,9 +94,6 @@ export const INTENT_LABELS: Record<string, string> = {
   unsupported: "Outside the dataset",
 };
 
-// Spelled out under the badge. The distinction between a figure read from
-// a table and a sentence assembled from retrieved records is the whole
-// point of the routing, and a two-word badge does not convey it.
 export const INTENT_EXPLANATIONS: Record<string, string> = {
   lookup:
     "This figure comes from the database for the reporting period shown.",
@@ -116,12 +106,7 @@ export const INTENT_EXPLANATIONS: Record<string, string> = {
   unsupported: "Nothing in the dataset answers this.",
 };
 
-/**
- * The note shown under an answer. Mostly the per-intent text above, with two
- * cases it cannot express: a comparison that also carries a retrieved
- * explanation, and a generated answer whose numbers failed verification and
- * was replaced by a direct extract.
- */
+/** The note under an answer, including the two cases INTENT_EXPLANATIONS can't express. */
 export function answerExplanation(result: {
   intent: string;
   retrieval: { used: boolean };
@@ -152,8 +137,7 @@ export function intentTone(intent: string): string {
   }
 }
 
-// A citation's provenance is an array on direct queries and a string on
-// retrieved chunks. Collapse both to one answer: is any of it simulated?
+// Provenance is an array on database answers and a string on retrieved chunks.
 export function isSimulated(
   provenance: string | string[] | null | undefined,
 ): boolean {

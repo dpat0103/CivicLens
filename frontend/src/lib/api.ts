@@ -1,15 +1,9 @@
 /**
- * Typed client for the CivicLens API.
+ * Typed client for the CivicLens API. The interfaces mirror
+ * backend/app/schemas.py by hand; backend tests check the field names.
  *
- * The interfaces here mirror the Pydantic schemas in backend/app/schemas.py.
- * They are hand-maintained rather than generated, so a backend field rename
- * shows up as a runtime `undefined` rather than a compile error. The backend
- * test suite asserts the response shape against these names for that reason.
- *
- * The localhost fallback below is correct for local development and is a
- * deployment trap: a production build with NEXT_PUBLIC_API_URL unset will
- * try to reach the visitor's own machine, which fails in a way that looks
- * like the API is down rather than like a missing environment variable.
+ * Production builds must set NEXT_PUBLIC_API_URL. Without it the browser
+ * calls the visitor's own localhost.
  */
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -93,12 +87,9 @@ class ApiError extends Error {
 }
 
 /**
- * GETs are cached in Next's data cache for a day when called from server
- * components. The data only changes when ingestion is rerun, and the free
- * Render backend can take 30-60 seconds to wake, so serving the cached copy
- * means a sleeping backend never blocks a page. Failed fetches are not
- * cached, and a failed background refresh keeps serving the stale copy.
- * In the browser the `next` option is ignored.
+ * Server-side GETs are cached for a day: data changes only on a new release,
+ * and a cached copy keeps a sleeping API host from blocking the page.
+ * Failed fetches are not cached. Browsers ignore the `next` option.
  */
 const REVALIDATE_SECONDS = 60 * 60 * 24;
 
@@ -172,8 +163,6 @@ export interface Citation {
   periods: number[];
   sources: string[];
   source_urls: string[];
-  // Direct-query citations carry an array (one entry per row), retrieved
-  // chunks carry a single resolved string.
   provenance: string | string[] | null;
   score: number | null;
 }
@@ -191,10 +180,8 @@ export interface ResolvedPlace {
 }
 
 /**
- * `intent` is the important field. "lookup" and "compare" mean the figures
- * came from SQL with no model involved. "explanatory" and "methodology"
- * mean a model wrote the answer from the records in `citations`. The two
- * carry different confidence and the interface labels them differently.
+ * "lookup" and "compare" answers are read from the database with no model.
+ * "explanatory" and "methodology" answers are written from `citations`.
  */
 export interface AskResponse {
   question: string;

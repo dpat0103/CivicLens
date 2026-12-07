@@ -23,8 +23,7 @@ export default function LocationSearch({
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Location[]>([]);
-  // The query the current results belong to. Loading is derived from it
-  // rather than set inside the effect, which would cascade renders.
+  // Loading derives from this instead of a state set inside the effect.
   const [resultsFor, setResultsFor] = useState("");
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(0);
@@ -67,9 +66,7 @@ export default function LocationSearch({
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
-  // Applied here rather than in the fetch effect. `exclude` is an array
-  // prop, so it is a new identity on every render; depending on it in an
-  // effect that calls setState loops forever.
+  // Filtered at render: `exclude` is a new array each render, so an effect on it would loop.
   const visible = results.filter((r) => !exclude.includes(r.fips)).slice(0, 8);
 
   function go(loc: Location) {
@@ -92,8 +89,7 @@ export default function LocationSearch({
       setHighlighted((i) => (i - 1 + visible.length) % visible.length);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      // `visible` can shrink when a municipality is excluded after being
-      // added, leaving the highlight index past the end of the list.
+      // The highlight can point past the end after a town is excluded.
       const choice = visible[highlighted] ?? visible[0];
       if (choice) go(choice);
     } else if (e.key === "Escape") {
