@@ -120,7 +120,7 @@ export default function AskPanel({
     } catch (e) {
       if (e instanceof ApiError && e.status === 503) {
         setError(
-          "The assistant index hasn't been built yet. Run `python -m ingestion.build_index` in the backend folder.",
+          "Ask isn’t available right now. Town reports and comparisons still work.",
         );
       } else if (e instanceof ApiError) {
         setError(e.message);

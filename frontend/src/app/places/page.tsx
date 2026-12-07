@@ -16,7 +16,7 @@ export default function PlacesPage() {
       .then(setLocations)
       .catch(() =>
         setError(
-          "The CivicLens API isn't responding. Start the backend on port 8000, then reload.",
+          "CivicLens couldn’t load the list of towns right now. Please try again in a minute.",
         ),
       )
       .finally(() => setLoading(false));

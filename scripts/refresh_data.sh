@@ -1,45 +1,35 @@
 #!/usr/bin/env bash
-# Re-run the live ingestion jobs (Census and BLS), then rebuild the
-# assistant's retrieval index. Not part of normal startup: run it when
-# Census or BLS publish new estimates.
+# Build a new, validated CivicLens data release from official sources.
 #
-# Requires CENSUS_API_KEY and BLS_API_KEY, in the environment or in
-# backend/.env. Writes to DATABASE_URL (local SQLite if unset).
+# Wraps `python -m ingestion.release_data build`, which writes a NEW SQLite
+# file (it never touches DATABASE_URL), fetches Census ACS, BLS LAUS and NJ
+# DCA data, rejects demo values and inconsistent county series, and indexes
+# the result for Ask. A failed build deletes the partial file.
+#
+# Requires CENSUS_API_KEY and BLS_API_KEY in the environment or backend/.env.
+# Publishing the release is a separate, deliberate step; see
+# docs/data-release.md.
 #
 # Works on macOS, Linux and Git Bash on Windows. The PowerShell equivalent
 # is scripts/refresh_data.ps1.
 #
 # Usage, from the repository root:
-#   ./scripts/refresh_data.sh
+#   ./scripts/refresh_data.sh [output-file]
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 python="$root/backend/.venv/bin/python"
 [ -x "$python" ] || python="$root/backend/.venv/Scripts/python.exe"
 if [ ! -x "$python" ]; then
-  echo "No virtualenv at backend/.venv. Create it first (see README, Running it)." >&2
+  echo "No virtualenv at backend/.venv. Create it first (see README, Run locally)." >&2
   exit 1
 fi
 
+output="${1:-civiclens-release-$(date +%Y%m%d).db}"
 cd "$root/backend"
-
-# Order matters, and set -e stops at the first failure: fetch_census
-# matches the Location rows seed_locations creates, fetch_bls_batch groups
-# by the county it populates, and build_index regenerates fact cards from
-# the metrics table, so a later step after a failed one would "succeed"
-# while writing nothing.
-step() {
-  echo
-  echo "--- $1 ---"
-  shift
-  "$python" -m "$@"
-}
-
-step "Census geography (all 564 municipalities, FIPS codes, counties)" ingestion.seed_locations --year 2023
-step "Census ACS (population, income, housing, education, commute)" ingestion.fetch_census --start-year 2019 --end-year 2023
-step "BLS LAUS (county employment and unemployment)" ingestion.fetch_bls_batch --start-year 2019 --end-year 2023
-step "Rebuild the assistant's retrieval index" ingestion.build_index
-step "Integrity audit" ingestion.audit_data
+"$python" -m ingestion.release_data build --output "$output"
 
 echo
-echo "Done. Restart the backend, or let --reload pick it up, to serve the refreshed data."
+echo "Release written to backend/$output."
+echo "Try it locally with DATABASE_URL=sqlite:///./$output, then follow"
+echo "docs/data-release.md to copy it to a new PostgreSQL database."

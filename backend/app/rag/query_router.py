@@ -195,8 +195,6 @@ METHODOLOGY_MARKERS = [
     "real data",
 ]
 
-COMPARE_MARKERS = ["compare", "versus", " vs ", " vs. ", "better than", "difference between", "or "]
-
 LOOKUP_MARKERS = [
     "what is",
     "what's",
@@ -236,7 +234,7 @@ def asks_for_reason(query: str) -> bool:
 
 
 def _phrase_pattern(phrase: str) -> re.Pattern:
-    # Lookarounds rather than  so phrases containing an apostrophe
+    # Lookarounds rather than \b so phrases containing an apostrophe
     # ("bachelor's") still anchor on whole words.
     return re.compile(rf"(?<![a-z0-9]){re.escape(phrase)}(?![a-z0-9])")
 

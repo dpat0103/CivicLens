@@ -16,7 +16,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 python="$root/backend/.venv/bin/python"
 [ -x "$python" ] || python="$root/backend/.venv/Scripts/python.exe"
 if [ ! -x "$python" ]; then
-  echo "No virtualenv at backend/.venv. Create it first (see README, Running it)." >&2
+  echo "No virtualenv at backend/.venv. Create it first (see README, Run locally)." >&2
   exit 1
 fi
 

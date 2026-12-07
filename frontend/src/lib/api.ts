@@ -127,11 +127,6 @@ async function post<T>(path: string, payload: unknown): Promise<T> {
   return res.json();
 }
 
-export function searchLocations(q: string): Promise<Location[]> {
-  const query = q ? `?q=${encodeURIComponent(q)}` : "";
-  return request<Location[]>(`/locations${query}`);
-}
-
 export function listLocations(q?: string): Promise<Location[]> {
   const suffix = q && q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
   return request<Location[]>(`/locations${suffix}`);
@@ -220,18 +215,9 @@ export interface AskResponse {
   numeric_check?: "not_applicable" | "passed" | "failed_fallback";
 }
 
-export interface CorpusStats {
-  total_chunks: number;
-  by_kind: Record<string, number>;
-  embedding_provider: string[];
-}
-
 export function askQuestion(question: string): Promise<AskResponse> {
   return post<AskResponse>("/ask", { question });
 }
 
-export function getCorpusStats(): Promise<CorpusStats> {
-  return request<CorpusStats>("/ask/corpus");
-}
 
 export { ApiError, API_BASE };

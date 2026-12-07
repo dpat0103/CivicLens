@@ -52,10 +52,10 @@ def laus_series_id(county_fips: str, measure_code: str) -> str:
     Format: LAUCN + state fips (2) + county fips (3) + 00000000 (8) + measure (2)
     = 20 characters. NJ state FIPS is 34.
 
-    Verified against the example already documented in fetch_bls.py:
-    LAUCN340170000000003 for Bergen County (034) unemployment rate (03).
+    Example: LAUCN340170000000003 is the Hudson County (017) unemployment
+    rate (03).
     """
     return f"LAUCN34{county_fips}00000000{measure_code}"
 
 
-assert laus_series_id("017", "03") == "LAUCN340170000000003"  # Hudson, from fetch_bls.py's own docstring
+assert laus_series_id("017", "03") == "LAUCN340170000000003"  # Hudson County unemployment rate

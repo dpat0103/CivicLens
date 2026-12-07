@@ -1,17 +1,12 @@
 """
-Seed the database with a V1 pilot dataset: ~15 New Jersey municipalities,
-5 years of history (2021-2025), across the four MVP dimensions
-(housing, employment, safety, population) plus transportation.
+Seed an offline demo database: about 15 New Jersey municipalities with
+generated history for 2021-2025.
 
-Why seed data instead of live API calls?
------------------------------------------
-This repo ships two things:
-  1. This seed script -- deterministic, realistic sample data so the
-     app runs end-to-end with zero API keys and zero setup friction.
-  2. `fetch_census.py` / `fetch_bls.py` -- real ingestion jobs that hit
-     the live Census and BLS APIs. Wire those in (see their docstrings
-     for the free API key signup) to replace the sample data with real
-     pulls once you're ready to expand past the pilot.
+Every row is marked provenance="simulated", and the site and Ask label it
+as demonstration data. It exists so the app runs end to end with no API
+keys. Measured data comes from the release pipeline instead
+(`python -m ingestion.release_data build`, see docs/data-release.md),
+whose validation also rejects any value that matches this generator.
 
 Run with:  python -m ingestion.seed_data
 """
