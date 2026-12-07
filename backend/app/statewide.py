@@ -185,13 +185,20 @@ def rankings(db: Session, key: str, period: int) -> dict:
     return {"period": period, "summary": summary(values), "rows": entries}
 
 
-def town_context(db: Session, location: models.Location, latest: dict[str, int]) -> dict[str, dict]:
-    """Statewide and county position of each of a town's latest figures.
+def town_context(db: Session, location: models.Location, periods: dict[str, list[int]]) -> dict[str, dict]:
+    """Statewide and county position of a town's figures.
 
-    `latest` maps metric_key to the town's own latest period. The town is
-    compared with every town reporting that same period.
+    `periods` maps metric_key to the periods the town reports. Each figure is
+    ranked in the statewide ranking period when the town reports it, so a
+    release only a few towns have published yet doesn't produce a ranking of
+    two. Otherwise the town's own latest period is used.
     """
-    pairs = [(k, p) for k, p in latest.items() if k not in LEGACY_DEMO_KEYS]
+    ranking_period = {m["metric_key"]: m["period"] for m in catalog(db)}
+    pairs = [
+        (k, ranking_period[k] if ranking_period.get(k) in own else max(own))
+        for k, own in periods.items()
+        if k not in LEGACY_DEMO_KEYS and own
+    ]
     if not pairs:
         return {}
     rows_by_key = defaultdict(list)

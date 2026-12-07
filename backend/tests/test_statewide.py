@@ -121,3 +121,23 @@ def test_construction_is_ranked_per_thousand_residents(client_for, empty_db):
     assert rows[0]["compared_value"] == round(400 / 40128 * 1000, 2)
     context = client.get("/locations/3401347500/report").json()["context"]["housing_units_authorized"]
     assert (context["measure"], context["rank"]) == ("per_1000", 1)
+
+
+def test_a_town_ahead_of_the_state_is_ranked_in_the_shared_period(client_for, empty_db):
+    populate(empty_db)
+    montclair = empty_db.query(Location).filter(Location.fips == "3401347500").one()
+    empty_db.add(
+        Metric(
+            location_id=montclair.id,
+            period=2024,
+            value=2500,
+            metric_key="median_rent",
+            category="housing",
+            label="Median Rent",
+            unit="$",
+            provenance="measured",
+        )
+    )
+    empty_db.commit()
+    rent = client_for(empty_db).get("/locations/3401347500/report").json()["context"]["median_rent"]
+    assert (rent["period"], rent["count"], rent["rank"]) == (2023, len(TOWNS), 4)

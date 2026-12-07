@@ -59,6 +59,8 @@ def get_area_report(fips: str, db: Session = Depends(get_db)):
         "categories": categories,
         "headline_changes": changes,
         "context": statewide.town_context(
-            db, location, {key: metric["latest_period"] for key, metric in series_by_key.items()}
+            db,
+            location,
+            {key: [p["period"] for p in metric["history"]] for key, metric in series_by_key.items()},
         ),
     }
