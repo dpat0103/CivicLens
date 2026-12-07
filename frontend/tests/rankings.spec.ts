@@ -1,0 +1,28 @@
+import { readFile } from "node:fs/promises";
+import { expect, test } from "@playwright/test";
+
+test("rankings restore their county filter from the link and download as CSV", async ({ page }) => {
+  await page.goto("/rankings?metric=median_rent&county=Essex");
+  await expect(page.getByLabel("County")).toHaveValue("Essex");
+  const rows = page.getByRole("table").getByRole("row");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(1)).toContainText("Montclair");
+  await expect(rows.nth(1)).toContainText("$2,041");
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download CSV" }).click();
+  const csv = await readFile((await (await download).path())!, "utf8");
+  const lines = csv.trim().split("\n");
+  expect(lines[0]).toBe("rank,town,county,fips,Median rent,period");
+  expect(lines[1]).toBe("4,Montclair,Essex,3401347500,2041,2019–2023");
+  expect(lines).toHaveLength(4);
+});
+
+test("countywide indicators are ranked by county", async ({ page }) => {
+  await page.goto("/rankings");
+  await page.getByLabel("Indicator").selectOption("employment");
+  await expect(page).toHaveURL(/metric=employment/);
+  await expect(page.getByRole("columnheader", { name: "County" })).toBeVisible();
+  await expect(page.getByText("Essex County", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("County")).toHaveCount(0);
+});

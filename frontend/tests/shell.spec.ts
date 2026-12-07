@@ -6,7 +6,7 @@ test("the home page says what CivicLens covers and links each section", async ({
   await expect(page.getByText("municipalities", { exact: true })).toBeVisible();
 
   const nav = page.getByRole("navigation", { name: "Main" });
-  for (const label of ["Towns", "Compare", "Ask", "Methodology"]) {
+  for (const label of ["Towns", "Rankings", "Compare", "Ask", "Methodology"]) {
     await expect(nav.getByRole("link", { name: label })).toBeVisible();
   }
   await expect(nav.getByRole("link", { name: "Overview" })).toHaveCount(0);
