@@ -96,12 +96,9 @@ export default function HomePage() {
 
             <dl className="mt-12 grid max-w-xl grid-cols-2 gap-y-5 border-t border-rule pt-6 sm:grid-cols-4">
               {COVERAGE.map(({ value, label }) => (
-                <div key={label}>
-                  <dt className="sr-only">{label}</dt>
-                  <dd>
-                    <span className="block text-2xl font-semibold tracking-tight text-ink">{value}</span>
-                    <span className="text-sm text-ink-muted">{label}</span>
-                  </dd>
+                <div key={label} className="flex flex-col-reverse">
+                  <dt className="text-sm text-ink-muted">{label}</dt>
+                  <dd className="text-2xl font-semibold tracking-tight text-ink">{value}</dd>
                 </div>
               ))}
             </dl>
