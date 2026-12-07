@@ -38,9 +38,10 @@ services:
       - key: ANTHROPIC_API_KEY
         sync: false
 
-      # Only needed to run ingestion from this environment. Ingestion is
-      # normally run locally against the Neon connection string instead,
-      # since the free instance has limited memory and a request timeout.
+      # Not used by the API. Releases are built and validated locally with
+      # ingestion.release_data, then copied to a new Postgres database
+      # (docs/data-release.md). The free instance has too little memory and
+      # too short a request timeout to build one here.
       - key: CENSUS_API_KEY
         sync: false
       - key: BLS_API_KEY

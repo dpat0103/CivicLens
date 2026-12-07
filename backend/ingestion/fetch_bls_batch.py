@@ -1,10 +1,9 @@
 """
 Real ingestion job: BLS LAUS, batched by county.
 
-Why this exists instead of just calling fetch_bls.py 564 times
------------------------------------------------------------------
-fetch_bls.py takes one series ID and one location FIPS per invocation.
-Calling it once per municipality would mean up to 564 requests just for
+Why county batches rather than one request per town
+-------------------------------------------------------
+Fetching per municipality would mean up to 564 requests just for
 unemployment rate, doubled for employment, and BLS's registered rate limit
 is 500 requests per day. It would also contradict the countywide design
 already documented in the RAG methodology corpus: employment data is
