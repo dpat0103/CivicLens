@@ -2,70 +2,94 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { API_BASE } from "@/lib/api";
-
-const TABS = [
-  { href: "/", label: "Overview" },
-  { href: "/places", label: "Towns" },
-  { href: "/compare", label: "Compare" },
-  { href: "/ask", label: "Ask" },
-  { href: "/about", label: "Method" },
-];
+import { Container } from "@/components/ui";
+import Wordmark from "@/components/Wordmark";
+import { NAV } from "@/lib/site";
 
 export default function SiteHeader() {
   const pathname = usePathname();
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const menuOpen = menuFor === pathname;
 
-  // Start waking the backend as soon as any page opens, so Ask and Compare
-  // are ready by the time a visitor reaches them even if it was asleep.
+  // The free API host sleeps when idle and takes up to a minute to wake.
+  // Start that on the first page view so Compare and Ask respond sooner.
   useEffect(() => {
     fetch(`${API_BASE}/ping`).catch(() => {});
   }, []);
 
-  function isActive(href: string) {
-    if (href === "/") return pathname === "/";
-    return pathname.startsWith(href);
-  }
+  const isActive = (href: string) => pathname.startsWith(href);
 
   return (
-    <header className="border-b border-rule bg-surface">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:gap-6 sm:px-6">
-        <Link href="/" className="flex shrink-0 items-baseline gap-2">
-          <span className="serif text-lg font-semibold tracking-tight text-ink">
-            CivicLens
+    <header className="sticky top-0 z-40 border-b border-rule bg-surface/95 backdrop-blur supports-[backdrop-filter]:bg-surface/85">
+      <Container className="flex h-14 items-center justify-between gap-6">
+        <Link href="/" aria-label="CivicLens home" className="flex items-center gap-3">
+          <Wordmark />
+          <span className="hidden border-l border-rule pl-3 text-xs font-medium text-ink-faint md:inline">
+            New Jersey town data
           </span>
-          <span className="hidden text-xs text-ink-faint sm:inline">New Jersey</span>
         </Link>
 
-        {/* Scrolls sideways on narrow phones instead of widening the page. */}
-        <nav aria-label="Sections" className="-mb-2 min-w-0 overflow-x-auto pb-2">
+        <nav aria-label="Main" className="hidden sm:block">
           <ul className="flex items-center gap-1">
-            {TABS.map((tab) => {
-              const active = isActive(tab.href);
+            {NAV.map(({ href, label }) => {
+              const active = isActive(href);
               return (
-                <li key={tab.href}>
+                <li key={href}>
                   <Link
-                    href={tab.href}
+                    href={href}
                     aria-current={active ? "page" : undefined}
-                    className={
-                      active
-                        ? "block whitespace-nowrap rounded px-2 py-1.5 text-sm font-medium text-ink sm:px-3"
-                        : "block whitespace-nowrap rounded px-2 py-1.5 text-sm text-ink-muted transition-colors hover:text-ink sm:px-3"
-                    }
+                    className={`relative flex h-14 items-center px-3 text-sm font-medium transition-colors ${
+                      active ? "text-ink" : "text-ink-muted hover:text-ink"
+                    }`}
                   >
-                    <span className="relative">
-                      {tab.label}
-                      {active && (
-                        <span className="absolute -bottom-2 left-0 right-0 h-0.5 bg-accent" />
-                      )}
-                    </span>
+                    {label}
+                    {active && <span className="absolute inset-x-3 bottom-0 h-0.5 bg-accent" />}
                   </Link>
                 </li>
               );
             })}
           </ul>
         </nav>
-      </div>
+
+        <button
+          type="button"
+          className="-mr-2 flex h-10 items-center gap-2 px-2 text-sm font-medium text-ink sm:hidden"
+          aria-expanded={menuOpen}
+          aria-controls="mobile-nav"
+          onClick={() => setMenuFor(menuOpen ? null : pathname)}
+        >
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+            {menuOpen ? (
+              <path d="M4 4l10 10M14 4L4 14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            ) : (
+              <path d="M2.5 5h13M2.5 9h13M2.5 13h13" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            )}
+          </svg>
+          Menu
+        </button>
+      </Container>
+
+      {menuOpen && (
+        <nav id="mobile-nav" aria-label="Main" className="border-t border-rule bg-surface sm:hidden">
+          <ul className="px-5 py-2">
+            {NAV.map(({ href, label }) => (
+              <li key={href}>
+                <Link
+                  href={href}
+                  aria-current={isActive(href) ? "page" : undefined}
+                  className={`block border-b border-rule py-3 text-base last:border-0 ${
+                    isActive(href) ? "font-semibold text-ink" : "text-ink-muted"
+                  }`}
+                >
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
     </header>
   );
 }

@@ -1,55 +1,54 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Sans, IBM_Plex_Serif } from "next/font/google";
+import { Inter, Source_Serif_4 } from "next/font/google";
 import SiteHeader from "@/components/SiteHeader";
+import SiteFooter from "@/components/SiteFooter";
 import "./globals.css";
 
-const plexSans = IBM_Plex_Sans({
+const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-sans",
+  variable: "--font-inter",
   display: "swap",
 });
 
-const plexSerif = IBM_Plex_Serif({
+const sourceSerif = Source_Serif_4({
   subsets: ["latin"],
   weight: ["400", "600"],
-  variable: "--font-serif",
+  variable: "--font-source-serif",
   display: "swap",
 });
 
+const description =
+  "Rent, household income, property taxes and new housing for all 564 New Jersey municipalities, from Census, BLS and NJ DCA data.";
+
 export const metadata: Metadata = {
-  title: "CivicLens: Compare any New Jersey town",
-  description:
-    "Compare rent, home values, income and commute times across all 564 New Jersey towns, side by side, using official Census and Labor Department data.",
+  title: {
+    default: "CivicLens: New Jersey town data",
+    template: "%s | CivicLens",
+  },
+  description,
+  openGraph: {
+    title: "CivicLens: New Jersey town data",
+    description,
+    siteName: "CivicLens",
+    type: "website",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`h-full antialiased ${plexSans.variable} ${plexSerif.variable}`}
-    >
-      <body
-        className="flex min-h-full flex-col bg-paper text-ink"
-        style={{ fontFamily: "var(--font-sans), system-ui, sans-serif" }}
-      >
+    <html lang="en" className={`h-full antialiased ${inter.variable} ${sourceSerif.variable}`}>
+      <body className="flex min-h-full flex-col bg-paper text-ink">
+        <a
+          href="#content"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:bg-surface focus:px-3 focus:py-2 focus:text-sm"
+        >
+          Skip to content
+        </a>
         <SiteHeader />
-        <div className="flex-1">{children}</div>
-
-        <footer className="mt-20 border-t border-rule bg-surface">
-          <div className="mx-auto max-w-6xl px-6 py-8">
-            <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">
-              Built from the U.S. Census Bureau American Community Survey 5-Year
-              Estimates and the Bureau of Labor Statistics Local Area
-              Unemployment Statistics program. Figures are estimates and carry
-              margins of error that widen for smaller municipalities.
-            </p>
-            <p className="mt-3 text-sm text-ink-faint">
-              CivicLens is an independent project and is not affiliated with any
-              government agency.
-            </p>
-          </div>
-        </footer>
+        <div id="content" className="flex-1">
+          {children}
+        </div>
+        <SiteFooter />
       </body>
     </html>
   );

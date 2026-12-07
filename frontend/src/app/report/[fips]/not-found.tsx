@@ -1,21 +1,19 @@
 import Link from "next/link";
+import { Container, buttonClass } from "@/components/ui";
 
 export default function NotFound() {
   return (
-    <main className="mx-auto max-w-3xl px-6 py-24 text-center">
-      <h1 className="serif text-3xl tracking-tight text-ink">
-        We couldn&rsquo;t find that town
-      </h1>
-      <p className="mt-3 text-ink-muted">
-        CivicLens covers all 564 New Jersey municipalities. Try searching for
-        it by name.
-      </p>
-      <Link
-        href="/"
-        className="mt-6 inline-block bg-accent px-5 py-2.5 text-sm font-medium text-white transition-colors hover:opacity-90"
-      >
-        Back to search
-      </Link>
+    <main>
+      <Container className="py-24">
+        <div className="eyebrow">Not found</div>
+        <h1 className="serif mt-3 text-3xl font-semibold tracking-tight text-ink">No town matches that code</h1>
+        <p className="mt-3 max-w-lg text-ink-muted">
+          CivicLens covers all 564 New Jersey municipalities. Find the town by name instead.
+        </p>
+        <Link href="/places" className={`mt-6 ${buttonClass.primary}`}>
+          Browse towns
+        </Link>
+      </Container>
     </main>
   );
 }

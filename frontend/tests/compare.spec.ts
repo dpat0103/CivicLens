@@ -14,12 +14,12 @@ test("a shared comparison link shows progress while the API wakes up", async ({ 
 
   await page.goto(LINK);
   await expect(page.getByRole("status")).toHaveText("Loading the towns in this link…");
-  await expect(page.getByText("Search above to add your first municipality.")).toHaveCount(0);
-  await expect(page.getByText(/waking up now/)).toBeVisible({ timeout: 6000 });
+  await expect(page.getByText("Add a town to start, or try Montclair and Bloomfield from the home page.")).toHaveCount(0);
+  await expect(page.getByText(/is waking up/)).toBeVisible({ timeout: 6000 });
 
   const table = page.getByRole("table");
   await expect(table.getByRole("columnheader", { name: /Montclair/ })).toBeVisible({ timeout: 10000 });
-  await expect(page.getByText(/waking up now/)).toHaveCount(0);
+  await expect(page.getByText(/is waking up/)).toHaveCount(0);
 
   // Only the linked towns are requested, not all 564.
   expect(restoreUrls).toHaveLength(1);
@@ -29,5 +29,5 @@ test("a shared comparison link shows progress while the API wakes up", async ({ 
 
 test("an empty compare page invites a search", async ({ page }) => {
   await page.goto("/compare");
-  await expect(page.getByText("Search above to add your first municipality.")).toBeVisible();
+  await expect(page.getByText("Add a town to start, or try Montclair and Bloomfield from the home page.")).toBeVisible();
 });

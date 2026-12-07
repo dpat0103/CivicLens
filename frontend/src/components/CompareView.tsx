@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import LocationSearch from "@/components/LocationSearch";
 import CompareTable from "@/components/CompareTable";
+import { Callout, Container, PageHeader } from "@/components/ui";
 import {
   compareLocations,
   getLocationsByFips,
@@ -11,34 +12,24 @@ import {
   ApiError,
 } from "@/lib/api";
 
-// After this long, a pending request is most likely waiting for the free
-// API instance to wake, which takes 20-60 seconds. Say so rather than look
-// broken.
+// Past this, a pending request is most likely waiting for the free API host
+// to wake (20–60 seconds), so the page says so.
 const SLOW_MS = 4000;
 
-/**
- * `initialFips` comes from the server-rendered page's ?fips=… params, so the
- * first render already knows a shared link is being restored and never
- * flashes the empty "add your first municipality" state while it loads.
- */
+/** `initialFips` comes from ?fips=…, so a shared link never flashes the empty state. */
 export default function CompareView({ initialFips }: { initialFips: string[] }) {
   const [selected, setSelected] = useState<Location[]>([]);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(initialFips.length > 0);
   // Which pending operation has been running longer than SLOW_MS.
   const [slowFor, setSlowFor] = useState<string | null>(null);
-  // The outcome of the last comparison, tagged with the selection it was
-  // for. Loading and staleness are derived from the tag rather than set
-  // inside the effect, which would cascade renders.
+  // Tagged with the selection it belongs to; loading and staleness derive from the tag.
   const [outcome, setOutcome] = useState<{
     key: string;
     data: CompareResponse | null;
     error: string | null;
   }>({ key: "", data: null, error: null });
 
-  // Pre-fill from ?fips=…&fips=… so links such as the home page example
-  // open with the comparison already showing. Only the linked towns are
-  // fetched, not the full list of 564.
   const initialKey = initialFips.join(",");
   useEffect(() => {
     if (!initialKey) return;
@@ -118,19 +109,19 @@ export default function CompareView({ initialFips }: { initialFips: string[] }) 
   const full = selected.length >= 6;
 
   return (
-    <main className="mx-auto max-w-6xl px-6 py-12">
-      <h1 className="serif text-3xl tracking-tight text-ink">Compare</h1>
-      <p className="mt-2 max-w-[68ch] text-ink-muted">
-        Put two to six municipalities side by side. Countywide indicators will
-        repeat for municipalities that share a county.
-      </p>
-
-      <div className="mt-8 max-w-lg">
+    <main>
+      <PageHeader
+        eyebrow="Compare"
+        title="Compare towns"
+        dek="Up to six towns side by side, each figure from a reporting period they all share."
+      />
+      <Container className="py-10">
+      <div className="max-w-lg">
         <LocationSearch
           mode="select"
           onSelect={addLocation}
           exclude={selected.map((s) => s.fips)}
-          placeholder={full ? "Six is the maximum" : "Add a municipality"}
+          placeholder={full ? "Six towns is the maximum" : selected.length ? "Add another town" : "Add a town"}
         />
       </div>
 
@@ -139,16 +130,16 @@ export default function CompareView({ initialFips }: { initialFips: string[] }) 
           {selected.map((loc) => (
             <li
               key={loc.fips}
-              className="flex items-center gap-2 border border-rule-strong bg-surface px-3 py-1.5 text-sm"
+              className="flex items-center gap-2 rounded-full border border-rule-strong bg-surface py-1 pl-3.5 pr-1.5 text-sm"
             >
               <span className="text-ink">{loc.name}</span>
               <span className="text-xs text-ink-faint">{loc.county}</span>
               <button
                 onClick={() => removeLocation(loc.fips)}
                 aria-label={`Remove ${loc.name}`}
-                className="text-ink-faint transition-colors hover:text-unfavourable"
+                className="flex h-6 w-6 items-center justify-center rounded-full text-ink-faint transition-colors hover:bg-paper hover:text-ink"
               >
-                ×
+                <span aria-hidden="true">×</span>
               </button>
             </li>
           ))}
@@ -163,7 +154,7 @@ export default function CompareView({ initialFips }: { initialFips: string[] }) 
 
       {!restoring && selected.length === 0 && (
         <p className="mt-6 text-sm text-ink-muted">
-          Search above to add your first municipality.
+          Add a town to start, or try Montclair and Bloomfield from the home page.
         </p>
       )}
 
@@ -175,14 +166,14 @@ export default function CompareView({ initialFips }: { initialFips: string[] }) 
 
       {full && (
         <p className="mt-3 text-sm text-ink-faint">
-          Remove one to swap in a different municipality.
+          Remove one to add another.
         </p>
       )}
 
       {(error || restoreError) && (
-        <div className="mt-6 max-w-xl border-l-2 border-unfavourable bg-surface px-4 py-3">
-          <p className="text-sm text-ink">{error || restoreError}</p>
-        </div>
+        <Callout tone="error" className="mt-6">
+          {error || restoreError}
+        </Callout>
       )}
 
       {loading && (
@@ -191,8 +182,7 @@ export default function CompareView({ initialFips }: { initialFips: string[] }) 
 
       {slow && (
         <p className="mt-2 max-w-xl text-sm text-ink-faint">
-          The CivicLens data server sleeps when it hasn’t been used for a while.
-          It is waking up now, which can take up to a minute.
+          The data server sleeps when idle and is waking up. This can take up to a minute.
         </p>
       )}
 
@@ -200,12 +190,12 @@ export default function CompareView({ initialFips }: { initialFips: string[] }) 
         <div className="mt-8">
           <CompareTable data={data} />
           <p className="mt-3 max-w-[68ch] text-xs leading-relaxed text-ink-faint">
-            When towns share a reporting period, the table uses that period.
-            A change appears when every selected town has a matching baseline.
-            Census changes use non-overlapping five-year estimates.
+            Changes appear only when every town has the same baseline period. Census changes compare
+            five-year windows that do not overlap.
           </p>
         </div>
       )}
+      </Container>
     </main>
   );
 }
