@@ -13,9 +13,17 @@ router = APIRouter(prefix="/locations", tags=["locations"])
 @router.get("", response_model=list[schemas.LocationOut])
 def list_locations(
     q: str | None = Query(None, description="Search by name, state, or FIPS"),
+    fips: list[str] | None = Query(
+        None,
+        max_length=6,
+        description="Exact FIPS codes, repeatable. Restoring a shared comparison link needs only "
+        "the towns it names, not all 564.",
+    ),
     db: Session = Depends(get_db),
 ):
     query = db.query(models.Location)
+    if fips:
+        query = query.filter(models.Location.fips.in_(fips))
     if q:
         like = f"%{q}%"
         query = query.filter(

@@ -137,6 +137,12 @@ export function listLocations(q?: string): Promise<Location[]> {
   return request<Location[]>(`/locations${suffix}`);
 }
 
+/** Exactly these towns, for restoring a shared comparison link. */
+export function getLocationsByFips(fipsList: string[]): Promise<Location[]> {
+  const params = fipsList.map((f) => `fips=${encodeURIComponent(f)}`).join("&");
+  return request<Location[]>(`/locations?${params}`);
+}
+
 export function getAreaReport(fips: string): Promise<AreaReport> {
   return request<AreaReport>(`/locations/${fips}/report`);
 }
