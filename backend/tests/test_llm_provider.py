@@ -7,7 +7,7 @@ from app.database import get_db
 from app.main import app
 from app.rag import llm as llm_module
 from app.rag.answer import answer_question
-from app.rag.llm import AnthropicLLM, ExtractiveLLM, get_llm
+from app.rag.llm import DEFAULT_ANTHROPIC_MODEL, AnthropicLLM, ExtractiveLLM, GenerationError, get_llm
 
 EXPLANATORY = "Tell me about housing in Montclair"
 
@@ -73,3 +73,91 @@ def test_generator_failure_falls_back_instead_of_erroring(db):
     assert result["grounded"] is True
     assert result["retrieval"]["generator"] == "extractive"
     assert result["answer"]
+
+
+def _sdk_llm(reply: dict, sent: list, model: str = "claude-opus-5-5") -> AnthropicLLM:
+    """The real SDK client, answering from a local transport instead of the API."""
+    import json
+
+    import anthropic
+    import httpx2
+
+    def handler(request):
+        sent.append((request.headers, json.loads(request.content)))
+        body = {
+            "id": "msg_test",
+            "type": "message",
+            "role": "assistant",
+            "model": model,
+            "content": [],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 10, "output_tokens": 5},
+            **reply,
+        }
+        return httpx2.Response(200, json=body)
+
+    client = anthropic.Anthropic(
+        api_key="test-key",
+        max_retries=0,
+        http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(handler)),
+    )
+    return AnthropicLLM("test-key", model, client=client)
+
+
+def test_sdk_request_and_answer():
+    sent = []
+    llm = _sdk_llm(
+        {
+            "content": [
+                {"type": "thinking", "thinking": "", "signature": "sig"},
+                {"type": "text", "text": "Rent rose."},
+            ]
+        },
+        sent,
+    )
+    assert llm.generate("system rules", "CONTEXT: x QUESTION: y") == "Rent rose."
+
+    headers, body = sent[0]
+    assert "test-key" in headers.get("authorization", "") + headers.get("x-api-key", "")
+    assert "server-side-fallback-2026-07-01" in headers["anthropic-beta"]
+    assert body["model"] == "claude-opus-5-5"
+    assert body["system"] == "system rules"
+    assert body["messages"] == [{"role": "user", "content": "CONTEXT: x QUESTION: y"}]
+    assert body["output_config"] == {"effort": "low"}
+    assert body["fallbacks"] == "default"
+    # Thinking counts against max_tokens, so the old 350 would cut answers off.
+    assert body["max_tokens"] >= 2048
+    assert "thinking" not in body and "temperature" not in body
+
+
+@pytest.mark.parametrize(
+    ("reply", "message"),
+    [
+        ({"stop_reason": "refusal", "content": []}, "declined"),
+        ({"stop_reason": "max_tokens", "content": [{"type": "text", "text": "Rent rose by"}]}, "max_tokens"),
+        ({"content": [{"type": "text", "text": "  "}]}, "no text"),
+    ],
+)
+def test_unusable_replies_raise(reply, message):
+    with pytest.raises(GenerationError, match=message):
+        _sdk_llm(reply, []).generate("system", "user")
+
+
+def test_refusal_falls_back_to_extractive(db):
+    result = answer_question(db, EXPLANATORY, llm=_sdk_llm({"stop_reason": "refusal", "content": []}, []))
+    assert result["retrieval"]["generator"] == "extractive"
+    assert result["answer"]
+
+
+def test_model_and_effort_come_from_the_environment(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
+    monkeypatch.setenv("ANTHROPIC_EFFORT", "High")
+    chosen = get_llm()
+    assert chosen.model == DEFAULT_ANTHROPIC_MODEL
+    assert chosen.effort == "high"
+
+    monkeypatch.setenv("ANTHROPIC_EFFORT", "extreme")
+    with pytest.raises(ValueError, match="extreme"):
+        get_llm()

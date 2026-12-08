@@ -118,36 +118,63 @@ class ExtractiveLLM:
         return " ".join(sentence for *_, sentence in chosen)
 
 
-class AnthropicLLM:
-    name = "anthropic"
+DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5"
+EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
 
-    def __init__(self, api_key: str, model: str = "claude-sonnet-4-6"):
-        if not api_key:
+
+class GenerationError(RuntimeError):
+    """The model returned no usable answer. /ask falls back to extractive."""
+
+
+class AnthropicLLM:
+    """Claude through the official SDK.
+
+    The answer is two to four sentences over retrieved context, so effort
+    defaults to low: thinking stays on (current models do not turn it off)
+    but is kept short. ``max_tokens`` leaves room for that thinking as well
+    as the answer. A refusal or a truncated answer raises, and /ask then
+    answers extractively rather than returning half a sentence.
+    """
+
+    name = "anthropic"
+    MAX_TOKENS = 4096
+
+    def __init__(self, api_key: str, model: str = DEFAULT_ANTHROPIC_MODEL, effort: str = "low", client=None):
+        if not api_key and client is None:
             raise ValueError("AnthropicLLM requires ANTHROPIC_API_KEY")
-        self.api_key = api_key
+        if effort not in EFFORT_LEVELS:
+            raise ValueError(f"Unknown ANTHROPIC_EFFORT '{effort}'")
         self.model = model
+        self.effort = effort
+        if client is None:
+            import anthropic
+
+            # One retry inside a short timeout: a visitor is waiting, and
+            # the extractive answer is a better outcome than a long hang.
+            client = anthropic.Anthropic(api_key=api_key, timeout=20.0, max_retries=1)
+        self.client = client
 
     def generate(self, system: str, user: str) -> str:
-        import requests
-
-        resp = requests.post(
-            "https://api.anthropic.com/v1/messages",
-            headers={
-                "x-api-key": self.api_key,
-                "anthropic-version": "2023-06-01",
-                "content-type": "application/json",
-            },
-            json={
-                "model": self.model,
-                "max_tokens": 350,
-                "system": system,
-                "messages": [{"role": "user", "content": user}],
-            },
-            timeout=60,
+        response = self.client.beta.messages.create(
+            model=self.model,
+            max_tokens=self.MAX_TOKENS,
+            system=system,
+            messages=[{"role": "user", "content": user}],
+            output_config={"effort": self.effort},
+            # If the model declines, the API retries on its default
+            # fallback model within the same call. Models without one run
+            # alone, so this is safe for any ANTHROPIC_MODEL.
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
         )
-        resp.raise_for_status()
-        blocks = resp.json().get("content", [])
-        return "\n".join(b.get("text", "") for b in blocks if b.get("type") == "text").strip()
+        if response.stop_reason == "refusal":
+            raise GenerationError(f"{response.model} declined to answer")
+        if response.stop_reason == "max_tokens":
+            raise GenerationError(f"{response.model} reached max_tokens")
+        text = "\n".join(block.text for block in response.content if block.type == "text").strip()
+        if not text:
+            raise GenerationError(f"{response.model} returned no text")
+        return text
 
 
 def get_llm() -> LLMProvider:
@@ -164,7 +191,11 @@ def get_llm() -> LLMProvider:
         if not key:
             logger.warning("LLM_PROVIDER=anthropic but ANTHROPIC_API_KEY is unset; using extractive")
             return ExtractiveLLM()
-        return AnthropicLLM(key, os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-6"))
+        return AnthropicLLM(
+            key,
+            os.getenv("ANTHROPIC_MODEL") or DEFAULT_ANTHROPIC_MODEL,
+            os.getenv("ANTHROPIC_EFFORT", "low").lower(),
+        )
     if provider == "extractive":
         return ExtractiveLLM()
     raise ValueError(f"Unknown LLM_PROVIDER '{provider}'")
