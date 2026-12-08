@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from sqlalchemy.orm import Session
 
 from .. import models
+from ..census_caps import bound, capped
 
 CATEGORY_TITLES = {
     "housing": "Housing",
@@ -54,7 +55,11 @@ class Chunk:
     provenance: str = "measured"  # "measured" | "simulated" | "mixed" | "n/a"
 
 
-def _fmt(value: float, unit: str | None) -> str:
+def _fmt(value: float, unit: str | None, metric_key: str | None = None) -> str:
+    side = capped(metric_key, value) if metric_key else None
+    if side:
+        limit = _fmt(bound(value, side), unit)
+        return f"{limit} or more" if side == "above" else f"less than {limit}"
     if unit == "$":
         return f"${value:,.0f}"
     if unit == "%":
@@ -113,14 +118,20 @@ def build_fact_cards(db: Session) -> list[Chunk]:
                 # said which town it belonged to. Chunks have to survive
                 # being read in isolation.
                 sentence = (
-                    f"{loc.name} {last.label.lower()} in {last.period} was " f"{_fmt(last.value, last.unit)}"
+                    f"{loc.name} {last.label.lower()} in {last.period} was "
+                    f"{_fmt(last.value, last.unit, key)}"
                 )
-                if first.period != last.period and first.value:
+                if (
+                    first.period != last.period
+                    and first.value
+                    and not capped(key, first.value)
+                    and not capped(key, last.value)
+                ):
                     delta = ((last.value - first.value) / abs(first.value)) * 100
                     direction = "up" if delta >= 0 else "down"
                     sentence += (
                         f", {direction} {abs(delta):.1f}% from "
-                        f"{_fmt(first.value, first.unit)} in {first.period}"
+                        f"{_fmt(first.value, first.unit, key)} in {first.period}"
                     )
                 lines.append(sentence + ".")
 

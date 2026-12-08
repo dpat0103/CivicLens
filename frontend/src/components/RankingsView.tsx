@@ -7,7 +7,16 @@ import Histogram from "@/components/Histogram";
 import { buttonClass, inputClass } from "@/components/ui";
 import type { MetricInfo, Rankings } from "@/lib/api";
 import { formatValue } from "@/lib/format";
-import { CATEGORY_LABELS, CATEGORY_ORDER, METRICS, metricLabel, periodLabel } from "@/lib/metrics";
+import {
+  CAP_NOTE,
+  CATEGORY_LABELS,
+  CATEGORY_ORDER,
+  METRICS,
+  cappedSide,
+  formatMetric,
+  metricLabel,
+  periodLabel,
+} from "@/lib/metrics";
 
 type Sort = "high" | "low" | "name";
 
@@ -34,7 +43,7 @@ export default function RankingsView({
   const perResident = metric.measure === "per_1000";
   const countyScope = metric.scope === "county";
   const peers = countyScope ? "counties" : "towns";
-  const format = (v: number) => (perResident ? `${v.toFixed(1)}` : formatValue(v, unit));
+  const format = (v: number) => (perResident ? `${v.toFixed(1)}` : formatMetric(key, v, unit));
 
   const counties = useMemo(
     () => [...new Set(rows.map((r) => r.county).filter((c): c is string => Boolean(c)))].sort(),
@@ -51,6 +60,19 @@ export default function RankingsView({
   }, [rows, activeCounty, sort]);
 
   const max = Math.max(...rows.map((r) => r.compared_value));
+  const tiedRanks = useMemo(() => {
+    const seen = new Map<number, number>();
+    rows.forEach((r) => seen.set(r.rank, (seen.get(r.rank) ?? 0) + 1));
+    return new Set([...seen].filter(([, n]) => n > 1).map(([rank]) => rank));
+  }, [rows]);
+  const capped = useMemo(
+    () =>
+      (["above", "below"] as const).flatMap((side) => {
+        const at = rows.filter((r) => cappedSide(key, r.value) === side);
+        return at.length ? [{ side, count: at.length, label: formatMetric(key, at[0].value, unit) }] : [];
+      }),
+    [rows, key, unit],
+  );
   const highlighted = useMemo(
     () => new Set(rows.flatMap((r, i) => (activeCounty && r.county === activeCounty ? [i] : []))),
     [rows, activeCounty],
@@ -79,6 +101,7 @@ export default function RankingsView({
       metricLabel(key, metric.label),
       ...(perResident ? ["per_1000_residents"] : []),
       "period",
+      "census_cap",
     ];
     const lines = visible.map((r) => [
       r.rank,
@@ -86,6 +109,8 @@ export default function RankingsView({
       r.value,
       ...(perResident ? [r.compared_value] : []),
       periodLabel(key, rankings.period),
+      // "above" when the value is the Census top code (3501 for $3,500 or more), "below" for the bottom code.
+      cappedSide(key, r.value) ?? "",
     ]);
     const csv = [header, ...lines].map((row) => row.map(csvCell).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -152,6 +177,14 @@ export default function RankingsView({
             {METRICS[key]?.note} {periodLabel(key, rankings.period)} · {rows.length} {peers}
             {countyScope && ". BLS reports this figure for counties, not towns."}
           </p>
+          {capped.length > 0 && (
+            <p className="mt-2 text-sm text-ink-muted">
+              {capped
+                .map(({ count, label }) => `${count} ${count === 1 ? "town is" : "towns are"} at the Census limit of ${label}`)
+                .join("; ")}
+              , so they share a rank. {CAP_NOTE}
+            </p>
+          )}
           <div className="mt-6">
             <Histogram
               values={rows.map((r) => r.compared_value)}
@@ -225,7 +258,16 @@ export default function RankingsView({
           <tbody>
             {visible.map((row) => (
               <tr key={row.fips + row.name} className="border-b border-rule last:border-0 hover:bg-paper">
-                <td className="tabular px-5 py-2.5 text-ink-faint">{row.rank}</td>
+                <td className="tabular px-5 py-2.5 text-ink-faint">
+                  {tiedRanks.has(row.rank) ? (
+                    <>
+                      <span aria-hidden="true">={row.rank}</span>
+                      <span className="sr-only">Tied for {row.rank}</span>
+                    </>
+                  ) : (
+                    row.rank
+                  )}
+                </td>
                 <td className="px-5 py-2.5">
                   {countyScope ? (
                     <span className="text-ink">{row.name} County</span>

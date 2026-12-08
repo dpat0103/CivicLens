@@ -2,7 +2,7 @@
 
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { MetricPoint } from "@/lib/api";
-import { formatValue } from "@/lib/format";
+import { formatMetric } from "@/lib/metrics";
 
 /**
  * One series over time. Straight segments only: a smoothed curve would draw
@@ -10,11 +10,13 @@ import { formatValue } from "@/lib/format";
  */
 export default function TrendChart({
   history,
+  metricKey,
   unit,
   annual,
   height = 64,
 }: {
   history: MetricPoint[];
+  metricKey: string;
   unit: string | null;
   /** Calendar-year figures; otherwise periods are five-year windows. */
   annual: boolean;
@@ -42,7 +44,7 @@ export default function TrendChart({
               return (
                 <div className="border border-rule bg-surface px-2.5 py-1.5 text-xs shadow-sm">
                   <div className="text-ink-faint">{formatPeriod(point.period)}</div>
-                  <div className="tabular font-semibold text-ink">{formatValue(point.value, unit)}</div>
+                  <div className="tabular font-semibold text-ink">{formatMetric(metricKey, point.value, unit)}</div>
                 </div>
               );
             }}

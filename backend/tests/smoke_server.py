@@ -36,6 +36,13 @@ def main():
                         source_url="https://www.census.gov/",
                     )
                 )
+        # Two towns at the Census income cap, published as 250001 for "$250,000 or more".
+        for town in db.query(Location).filter(Location.fips.in_(["3402160900", "3402777180"])):
+            db.query(Metric).filter(
+                Metric.location_id == town.id,
+                Metric.metric_key == "median_household_income",
+                Metric.period == 2023,
+            ).update({"value": 250001})
         db.commit()
         app.dependency_overrides[get_db] = lambda: db
         uvicorn.run(app, host="127.0.0.1", port=8008)

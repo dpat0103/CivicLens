@@ -18,9 +18,13 @@ export interface Location {
   longitude: number | null;
 }
 
+/** "above" for a Census median published as its top code ($3,501 for "$3,500 or more"), "below" for its bottom code. */
+export type Capped = "above" | "below" | null;
+
 export interface MetricPoint {
   period: number;
   value: number;
+  capped?: Capped;
 }
 
 export interface MetricSeries {
@@ -30,6 +34,7 @@ export interface MetricSeries {
   unit: string | null;
   latest_value: number;
   latest_period: number;
+  latest_capped?: Capped;
   change_1y_pct: number | null;
   change_3y_pct: number | null;
   change_5y_pct: number | null;
@@ -67,12 +72,15 @@ export interface MetricContext {
   measure: "value" | "per_1000";
   value: number;
   rank: number;
+  /** Towns (or counties) sharing this value, this one included. */
+  ties?: number;
   count: number;
   percentile: number | null;
   state: Distribution;
   county_median: number | null;
   county_rank: number | null;
   county_count: number | null;
+  capped?: Capped;
 }
 
 export interface AreaReport {
@@ -100,6 +108,7 @@ export interface RankingRow {
   value: number;
   compared_value: number;
   rank: number;
+  capped?: Capped;
   provenance: string;
 }
 
@@ -119,8 +128,10 @@ export interface CompareRow {
 export interface ComparisonValue {
   value: number;
   period: number;
+  capped?: Capped;
   baseline_value: number | null;
   baseline_period: number | null;
+  baseline_capped?: Capped;
   source: string | null;
   source_url: string | null;
   per_thousand_residents: number | null;

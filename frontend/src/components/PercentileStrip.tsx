@@ -8,11 +8,13 @@ import { formatCompared, rankPhrase } from "@/lib/metrics";
  */
 export default function PercentileStrip({
   context,
+  metricKey,
   unit,
   townName,
   compact = false,
 }: {
   context: MetricContext;
+  metricKey: string;
   unit: string | null;
   townName: string;
   compact?: boolean;
@@ -22,7 +24,7 @@ export default function PercentileStrip({
   const peers = context.scope === "county" ? "counties" : "towns";
   const label = `${townName}: ${rankPhrase(context)}${
     percentile != null ? `, higher than ${percentile}% of ${peers}` : ""
-  }. State median ${state.median != null ? formatCompared(context, unit, state.median) : "unavailable"}.`;
+  }. State median ${state.median != null ? formatCompared(context, metricKey, unit, state.median) : "unavailable"}.`;
 
   return (
     <figure aria-label={label} className="w-full">
@@ -37,9 +39,9 @@ export default function PercentileStrip({
       </div>
       {!compact && state.min != null && state.max != null && state.median != null && (
         <figcaption className="tabular mt-1 grid grid-cols-3 text-[11px] leading-tight text-ink-faint">
-          <span>{formatCompared(context, unit, state.min)}</span>
-          <span className="text-center">Median {formatCompared(context, unit, state.median)}</span>
-          <span className="text-right">{formatCompared(context, unit, state.max)}</span>
+          <span>{formatCompared(context, metricKey, unit, state.min)}</span>
+          <span className="text-center">Median {formatCompared(context, metricKey, unit, state.median)}</span>
+          <span className="text-right">{formatCompared(context, metricKey, unit, state.max)}</span>
         </figcaption>
       )}
     </figure>

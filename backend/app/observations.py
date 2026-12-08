@@ -5,6 +5,7 @@ from collections import defaultdict
 from sqlalchemy.orm import Session
 
 from . import models, series as series_lib
+from .census_caps import capped
 
 STATE_HOUSING_KEYS = {"average_property_tax", "housing_units_authorized", "housing_units_certified"}
 CONSTRUCTION_KEYS = {"housing_units_authorized", "housing_units_certified"}
@@ -71,11 +72,14 @@ def comparison_value(series: dict, periods: tuple[int, int | None] | None, popul
         population_value = next((p["value"] for p in population["history"] if p["period"] == current), 0)
         if population_value > 0:
             rate = round(value / population_value * 1000, 1)
+    key = series["metric_key"]
     return {
         "value": value,
         "period": current,
+        "capped": capped(key, value),
         "baseline_value": history.get(baseline),
         "baseline_period": baseline,
+        "baseline_capped": capped(key, history.get(baseline)),
         "source": source,
         "source_url": source_url,
         "per_thousand_residents": rate,
