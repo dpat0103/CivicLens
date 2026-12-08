@@ -1,0 +1,41 @@
+name: Bug
+description: Something on the site or in the API is wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: The page URL or API request, such as /report/3401347500 or GET /compare?fips=...
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      placeholder: |
+        1. Open ...
+        2. Select ...
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Data (a figure, source or period looks wrong)
+        - Town report
+        - Rankings
+        - Compare
+        - Ask
+        - API
+        - Data release or ingestion
+        - Other
+  - type: textarea
+    id: source
+    attributes:
+      label: Source check
+      description: For a wrong figure, the value the official source gives and a link to it.

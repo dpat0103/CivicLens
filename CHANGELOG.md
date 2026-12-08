@@ -1,0 +1,66 @@
+# Changelog
+
+Notable changes to CivicLens. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/). Data releases are rebuilt from
+official sources and are noted where a change needs one.
+
+## [Unreleased]
+
+### Added
+- Statewide rankings of all 564 towns on any indicator, with county filters
+  and CSV download, in a new Rankings tab (#39).
+- Town reports rank each figure against every New Jersey town, with county
+  and state medians, a rent-versus-income summary and a trend line per
+  indicator (#39).
+- A design system, an app shell with phone navigation, and a home page that
+  explains what CivicLens covers (#37).
+- Shared comparison links show progress, and explain a slow start, while the
+  API wakes. `GET /locations?fips=` restores a link in one small request (#27).
+
+### Changed
+- `/ask` uses the generator set by `LLM_PROVIDER`. A missing key or a failed
+  model call falls back to the extractive generator instead of failing (#28).
+- Data refresh scripts build a new validated release instead of updating the
+  live database in place (#29).
+
+### Removed
+- The Growth Score, from the API and Ask as well as the UI (#26).
+- Dead ingestion code, unused client helpers and the `PGVECTOR_ENABLED`
+  setting, which had no effect (#28, #29).
+
+## [1.0.0] - 2026-12-04
+
+The portfolio release: verified town data and housing comparisons (#11).
+
+### Added
+- A release pipeline that builds a new database from Census ACS, BLS LAUS
+  and NJ Department of Community Affairs sources, rejects demo data and
+  inconsistent county labor series, and copies a validated release to an
+  empty PostgreSQL database in one transaction (#6).
+- Renter cost burden, average residential property tax, housing units
+  authorized and certificates of occupancy (#6).
+- A "What's changing" section on town reports with each trend's actual
+  baseline and latest year (#4).
+
+### Changed
+- Next.js 16.5.0, with npm audit findings resolved (#9).
+- Documentation for the release (#10).
+
+### Removed
+- The Growth Score from town reports and Compare (#4).
+
+### Fixed
+- Seeded municipal employment had been mixed with measured county totals in
+  the same series. The verified release holds 63,899 measured observations
+  across 564 municipalities (#6, #11).
+
+## [0.1.0] - 2026-10-15
+
+The first public version: town reports and comparisons on a mix of seeded
+data and the Census API, with a FastAPI backend on Render and a Next.js
+frontend on Vercel (#1).
+
+[Unreleased]: https://github.com/dpat0103/CivicLens/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/dpat0103/CivicLens/compare/v0.1.0...v1.0.0
+[0.1.0]: https://github.com/dpat0103/CivicLens/releases/tag/v0.1.0
