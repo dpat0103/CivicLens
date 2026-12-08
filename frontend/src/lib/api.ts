@@ -145,10 +145,21 @@ export interface CompareResponse {
 
 class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** Seconds to wait before trying again, from a 429's Retry-After header. */
+  retryAfter: number | null;
+  constructor(message: string, status: number, retryAfter: number | null = null) {
     super(message);
     this.status = status;
+    this.retryAfter = retryAfter;
   }
+}
+
+async function apiError(res: Response): Promise<ApiError> {
+  const body = await res.json().catch(() => ({ detail: res.statusText }));
+  // Validation errors carry a list of problems rather than a sentence.
+  const message = typeof body.detail === "string" && body.detail ? body.detail : "Request failed";
+  const retryAfter = Number(res.headers.get("Retry-After"));
+  return new ApiError(message, res.status, retryAfter > 0 ? retryAfter : null);
 }
 
 /**
@@ -171,10 +182,7 @@ async function request<T>(path: string, { timeoutMs }: RequestOptions = {}): Pro
     next: { revalidate: REVALIDATE_SECONDS },
     signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
   });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new ApiError(body.detail || "Request failed", res.status);
-  }
+  if (!res.ok) throw await apiError(res);
   return res.json();
 }
 
@@ -185,10 +193,7 @@ async function post<T>(path: string, payload: unknown): Promise<T> {
     body: JSON.stringify(payload),
     cache: "no-store",
   });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new ApiError(body.detail || "Request failed", res.status);
-  }
+  if (!res.ok) throw await apiError(res);
   return res.json();
 }
 
@@ -283,6 +288,9 @@ export interface AskResponse {
    */
   numeric_check?: "not_applicable" | "passed" | "failed_fallback";
 }
+
+/** The API rejects longer questions (AskRequest in the backend). */
+export const MAX_QUESTION_LENGTH = 300;
 
 export function askQuestion(question: string): Promise<AskResponse> {
   return post<AskResponse>("/ask", { question });

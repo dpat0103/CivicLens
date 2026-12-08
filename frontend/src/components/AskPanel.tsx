@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   askQuestion,
+  MAX_QUESTION_LENGTH,
   ApiError,
   type AskResponse,
   type Citation,
@@ -119,7 +120,16 @@ export default function AskPanel({
     try {
       setResult(await askQuestion(trimmed));
     } catch (e) {
-      if (e instanceof ApiError && e.status === 503) {
+      if (e instanceof ApiError && e.status === 429) {
+        const wait = e.retryAfter
+          ? `about ${e.retryAfter < 60 ? `${e.retryAfter} seconds` : `${Math.ceil(e.retryAfter / 60)} minutes`}`
+          : "a minute";
+        setError(
+          `That’s a lot of questions in a short time. Please wait ${wait} and ask again. Town reports and comparisons still work meanwhile.`,
+        );
+      } else if (e instanceof ApiError && e.status === 422) {
+        setError(`Questions can be up to ${MAX_QUESTION_LENGTH} characters. Try a shorter one.`);
+      } else if (e instanceof ApiError && e.status === 503) {
         setError(
           "Ask isn’t available right now. Town reports and comparisons still work.",
         );
@@ -155,6 +165,7 @@ export default function AskPanel({
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && submit(question)}
           aria-label="Question"
+          maxLength={MAX_QUESTION_LENGTH}
           placeholder={locationName ? `Ask about ${locationName}` : "e.g. What is the median rent in Hoboken?"}
           className={`${inputClass} py-3 text-base`}
         />

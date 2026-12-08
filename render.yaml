@@ -40,6 +40,16 @@ services:
       - key: ANTHROPIC_MODEL
         value: claude-opus-5-5
 
+      # Ask limits, as count/seconds; 0 turns one off. The first is per
+      # visitor, the second across everyone. Render's proxy appends the
+      # visitor's address to X-Forwarded-For, which is read from the right.
+      - key: ASK_RATE_LIMIT
+        value: "10/60"
+      - key: ASK_TOTAL_RATE_LIMIT
+        value: "300/3600"
+      - key: RATE_LIMIT_PROXY_HOPS
+        value: "1"
+
       # Not used by the API. Releases are built and validated locally with
       # ingestion.release_data, then copied to a new Postgres database
       # (docs/data-release.md). The free instance has too little memory and

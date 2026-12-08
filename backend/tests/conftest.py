@@ -12,6 +12,9 @@ import os
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["EMBEDDING_PROVIDER"] = "hashing"
 os.environ["LLM_PROVIDER"] = "extractive"
+# Rate limits get their own tests; elsewhere they would make results depend on order.
+os.environ["ASK_RATE_LIMIT"] = "0"
+os.environ["ASK_TOTAL_RATE_LIMIT"] = "0"
 
 import pytest  # noqa: E402
 from sqlalchemy import create_engine  # noqa: E402
