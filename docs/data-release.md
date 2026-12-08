@@ -10,13 +10,21 @@ python -m ingestion.release_data build --output civiclens-staging.db
 
 The build loads 2019–2024 ACS and countywide BLS series, annual residential
 property tax bills through 2025, and housing units authorized and certified
-through 2024. Blank or missing rows stay missing. The 2023 certificate
+through 2024. Blank or missing rows stay missing. The construction
+workbooks list a town that filed no reports with a total of 0 and a blank
+one-and-two-family column; those rows are read as missing, while a total of 0
+with explicit zeros in the breakdown is a reported 0. The 2023 certificate
 workbook is excluded because its reporting-year labels conflict.
 
 The release check rejects demo observations and inconsistent county labor
 series. It checks the required first and latest population vintages and
 latest labor coverage. A failed build removes the new staging file. A passing
 build indexes the same observations for Ask.
+
+The check also lists construction counts that fall to 0 after 100 or more
+units the year before. These do not fail the release, since one large project
+followed by a quiet year is common in small towns. Compare each against the
+DCA workbook before publishing.
 
 ## Validate before switching the API
 

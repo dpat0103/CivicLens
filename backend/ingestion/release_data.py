@@ -18,6 +18,11 @@ from app.rag.store import RagChunk
 from ingestion.seed_data import MUNICIPALITIES, build_metric_rows
 
 LABOR_KEYS = {"employment", "unemployment_rate"}
+CONSTRUCTION_KEYS = ("housing_units_authorized", "housing_units_certified")
+# Construction is lumpy in small towns, so one large project followed by a
+# reported zero is common and is not an error. A drop of this size is still
+# worth a look, since a town that stopped filing can read as a real collapse.
+CONSTRUCTION_DROP_REVIEW = 100
 
 
 def release_errors(db: Session, acs_start: int, acs_end: int, bls_end: int) -> list[str]:
@@ -73,6 +78,33 @@ def release_errors(db: Session, acs_start: int, acs_end: int, bls_end: int) -> l
 
     errors.extend(f"{count} {reason}." for reason, count in sorted(invalid.items()) if count)
     return errors
+
+
+def release_warnings(db: Session) -> list[str]:
+    """Observations to review by hand. They do not fail the release."""
+    rows = (
+        db.query(Location.name, Location.county, Metric.metric_key, Metric.period, Metric.value)
+        .join(Location)
+        .filter(Metric.metric_key.in_(CONSTRUCTION_KEYS))
+        .all()
+    )
+    series = defaultdict(dict)
+    for name, county, key, period, value in rows:
+        series[(name, county, key)][period] = value
+    warnings = []
+    for (name, county, key), values in sorted(series.items()):
+        for period, value in sorted(values.items()):
+            prior = values.get(period - 1)
+            if value == 0 and prior is not None and prior >= CONSTRUCTION_DROP_REVIEW:
+                warnings.append(f"{name} ({county}) {key} {period} is 0 after {prior:,.0f} in {period - 1}.")
+    return warnings
+
+
+def print_warnings(db: Session) -> None:
+    warnings = release_warnings(db)
+    if warnings:
+        print(f"Review {len(warnings)} construction counts that drop to 0 against the DCA workbook:")
+        print("\n".join(f"  {warning}" for warning in warnings))
 
 
 def build_database(path: Path, acs_start: int, acs_end: int, bls_end: int) -> None:
@@ -169,6 +201,7 @@ def main():
                 errors = release_errors(db, args.acs_start, args.acs_end, args.bls_end)
                 if db.query(RagChunk.id).limit(1).scalar() is None:
                     errors.append("The staged release has no retrieval index.")
+                print_warnings(db)
             if errors:
                 raise SystemExit("Release validation failed:\n" + "\n".join(errors))
             print("Copied verified release:", copy_release(source, target))
@@ -181,6 +214,7 @@ def main():
 
     with SessionLocal() as db:
         errors = release_errors(db, args.acs_start, args.acs_end, args.bls_end)
+        print_warnings(db)
     if errors:
         raise SystemExit("Release validation failed:\n" + "\n".join(errors))
     print("Release validation passed.")

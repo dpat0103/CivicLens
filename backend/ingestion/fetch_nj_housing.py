@@ -16,13 +16,25 @@ TAX_HEADER = "average total property taxes (not including credits and deductions
 MIN_ROWS = {"average_property_tax": 550, "housing_units_authorized": 500, "housing_units_certified": 500}
 
 
-def municipal_values(sheet, code_header: str, value_header: str) -> dict[str, float]:
-    """Read published numbers. A blank, missing town or nonnumeric cell stays missing."""
+def municipal_values(
+    sheet, code_header: str, value_header: str, breakdown_header: str | None = None
+) -> dict[str, float]:
+    """Read published numbers. A blank, missing town or nonnumeric cell stays missing.
+
+    The construction workbooks list towns that filed no reports for the year
+    with a total of 0 and a blank breakdown, the same shape as DCA's own
+    placeholder row for the state office. A town that reported no new units
+    has explicit zeros in the breakdown. With ``breakdown_header``, a zero
+    total whose breakdown cell is blank is treated as a non-report and left
+    missing rather than recorded as 0.
+    """
+    headers = [code_header, value_header] + ([breakdown_header] if breakdown_header else [])
     for index in range(min(10, sheet.nrows)):
         columns = [str(value).strip().casefold() for value in sheet.row_values(index)]
-        if code_header in columns and value_header in columns:
+        if all(header in columns for header in headers):
             code_column = columns.index(code_header)
             value_column = columns.index(value_header)
+            breakdown_column = columns.index(breakdown_header) if breakdown_header else None
             break
     else:
         raise ValueError(f"Missing expected headings in {sheet.name}")
@@ -42,6 +54,12 @@ def municipal_values(sheet, code_header: str, value_header: str) -> dict[str, fl
             continue
         if not isfinite(value) or value < 0:
             raise ValueError(f"Invalid value for municipality {code} in {sheet.name}")
+        if (
+            breakdown_column is not None
+            and value == 0
+            and str(sheet.cell_value(index, breakdown_column)).strip() == ""
+        ):
+            continue
         if code in values:
             raise ValueError(f"Duplicate municipality {code} in {sheet.name}")
         values[code] = value
@@ -73,6 +91,7 @@ def fetch_rows(start_year: int, construction_end: int, tax_end: int) -> list[dic
                         "Municipal Tax Summary",
                         "municode",
                         TAX_HEADER,
+                        None,
                     )
                 )
             if year <= construction_end:
@@ -85,6 +104,7 @@ def fetch_rows(start_year: int, construction_end: int, tax_end: int) -> list[dic
                         "house data",
                         "comu code",
                         "total",
+                        "onetwo",
                     )
                 )
                 # The 2023 certificate workbook has conflicting year labels.
@@ -98,14 +118,15 @@ def fetch_rows(start_year: int, construction_end: int, tax_end: int) -> list[dic
                             None,
                             "comu code",
                             "total",
+                            "onetwo",
                         )
                     )
-            for key, label, unit, url, sheet_name, code_header, value_header in sources:
+            for key, label, unit, url, sheet_name, code_header, value_header, breakdown in sources:
                 response = http.get(url, timeout=30)
                 response.raise_for_status()
                 workbook = xlrd.open_workbook(file_contents=response.content)
                 sheet = workbook.sheet_by_name(sheet_name) if sheet_name else workbook.sheet_by_index(0)
-                values = municipal_values(sheet, code_header, value_header)
+                values = municipal_values(sheet, code_header, value_header, breakdown)
                 matched = {crosswalk[code]: value for code, value in values.items() if code in crosswalk}
                 if len(matched) < MIN_ROWS[key]:
                     raise ValueError(f"Unexpected coverage for {key} in {year}: {len(matched)} towns")
