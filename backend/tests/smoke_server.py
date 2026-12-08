@@ -1,5 +1,6 @@
 """Run a browser-test API backed by an isolated fixture database."""
 
+import asyncio
 import os
 
 import uvicorn
@@ -45,6 +46,20 @@ def main():
             ).update({"value": 250001})
         db.commit()
         app.dependency_overrides[get_db] = lambda: db
+
+        # Every request shares this one session and its single SQLite
+        # connection, which is not safe across threads. Server-rendered pages
+        # fetch in parallel, and overlapping requests failed with "bad
+        # parameter or other API misuse" or read mixed-up rows. Handling one
+        # request at a time keeps the fixture database consistent. The real
+        # API opens a session per request and does not need this.
+        one_at_a_time = asyncio.Lock()
+
+        @app.middleware("http")
+        async def serialize(request, call_next):
+            async with one_at_a_time:
+                return await call_next(request)
+
         uvicorn.run(app, host="127.0.0.1", port=8008)
 
 
