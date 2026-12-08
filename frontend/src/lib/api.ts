@@ -158,9 +158,18 @@ class ApiError extends Error {
  */
 const REVALIDATE_SECONDS = 60 * 60 * 24;
 
-async function request<T>(path: string): Promise<T> {
+/**
+ * `timeoutMs` lets a server render give up on a sleeping API host and leave
+ * the request to the browser, which can show progress while it waits.
+ */
+interface RequestOptions {
+  timeoutMs?: number;
+}
+
+async function request<T>(path: string, { timeoutMs }: RequestOptions = {}): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     next: { revalidate: REVALIDATE_SECONDS },
+    signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({ detail: res.statusText }));
@@ -183,19 +192,19 @@ async function post<T>(path: string, payload: unknown): Promise<T> {
   return res.json();
 }
 
-export function listLocations(q?: string): Promise<Location[]> {
+export function listLocations(q?: string, options?: RequestOptions): Promise<Location[]> {
   const suffix = q && q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
-  return request<Location[]>(`/locations${suffix}`);
+  return request<Location[]>(`/locations${suffix}`, options);
 }
 
 /** Exactly these towns, for restoring a shared comparison link. */
-export function getLocationsByFips(fipsList: string[]): Promise<Location[]> {
+export function getLocationsByFips(fipsList: string[], options?: RequestOptions): Promise<Location[]> {
   const params = fipsList.map((f) => `fips=${encodeURIComponent(f)}`).join("&");
-  return request<Location[]>(`/locations?${params}`);
+  return request<Location[]>(`/locations?${params}`, options);
 }
 
-export function getAreaReport(fips: string): Promise<AreaReport> {
-  return request<AreaReport>(`/locations/${fips}/report`);
+export function getAreaReport(fips: string, options?: RequestOptions): Promise<AreaReport> {
+  return request<AreaReport>(`/locations/${fips}/report`, options);
 }
 
 export function listMetrics(): Promise<MetricInfo[]> {
@@ -206,9 +215,9 @@ export function getRankings(metricKey: string): Promise<Rankings> {
   return request<Rankings>(`/metrics/${encodeURIComponent(metricKey)}/rankings`);
 }
 
-export function compareLocations(fipsList: string[]): Promise<CompareResponse> {
+export function compareLocations(fipsList: string[], options?: RequestOptions): Promise<CompareResponse> {
   const params = fipsList.map((f) => `fips=${encodeURIComponent(f)}`).join("&");
-  return request<CompareResponse>(`/compare?${params}`);
+  return request<CompareResponse>(`/compare?${params}`, options);
 }
 
 export type AskIntent =
