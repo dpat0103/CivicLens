@@ -37,6 +37,8 @@ services:
         sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
+      - key: ANTHROPIC_MODEL
+        value: claude-opus-5-5
 
       # Not used by the API. Releases are built and validated locally with
       # ingestion.release_data, then copied to a new Postgres database
