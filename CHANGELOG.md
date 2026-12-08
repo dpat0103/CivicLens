@@ -8,6 +8,13 @@ official sources and are noted where a change needs one.
 ## [Unreleased]
 
 ### Added
+- Town pages, the Towns list and shared comparisons are rendered on the
+  server, with page titles, social cards for town reports, a sitemap and
+  robots.txt (#46).
+- Ask allows 10 questions a minute per visitor and 300 an hour overall, and
+  says how long to wait when a limit is reached. Each question writes one
+  structured log line, and questions are capped at 300 characters (#48).
+- Issue and pull request templates, this changelog and an MIT license (#50).
 - Statewide rankings of all 564 towns on any indicator, with county filters
   and CSV download, in a new Rankings tab (#39).
 - Town reports rank each figure against every New Jersey town, with county
@@ -19,6 +26,12 @@ official sources and are noted where a change needs one.
   API wakes. `GET /locations?fips=` restores a link in one small request (#27).
 
 ### Changed
+- Ask calls Claude through the official Anthropic SDK, with the model and
+  effort set by `ANTHROPIC_MODEL` and `ANTHROPIC_EFFORT` (#47).
+- Ask caches its retrieval index and place list per database instead of
+  rebuilding them for every question (#45).
+- A release fails when any ACS vintage is missing or covers too few towns,
+  not only the first and last (#44).
 - `/ask` uses the generator set by `LLM_PROVIDER`. A missing key or a failed
   model call falls back to the extractive generator instead of failing (#28).
 - Data refresh scripts build a new validated release instead of updating the
@@ -26,8 +39,18 @@ official sources and are noted where a change needs one.
 
 ### Removed
 - The Growth Score, from the API and Ask as well as the UI (#26).
+- The in-place migration and repair scripts. Releases are rebuilt from
+  official sources instead (#43).
 - Dead ingestion code, unused client helpers and the `PGVECTOR_ENABLED`
   setting, which had no effect (#28, #29).
+
+### Fixed
+- Towns that filed no construction reports were recorded as 0 new units.
+  They are now missing, and a release lists sudden drops to 0 for review
+  (#41). Needs a data rebuild.
+- Census medians at the top or bottom of the published range, such as
+  incomes of $250,000+, show as limits instead of exact figures, and towns
+  at the same limit share a rank (#42). Needs a data rebuild for Ask.
 
 ## [1.0.0] - 2026-12-04
 
