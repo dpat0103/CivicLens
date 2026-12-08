@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Data release runbook
+    url: https://github.com/dpat0103/CivicLens/blob/main/docs/data-release.md
+    about: How releases are built and validated from official sources.

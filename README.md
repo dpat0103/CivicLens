@@ -1,5 +1,9 @@
 # CivicLens
 
+[![CI](https://github.com/dpat0103/CivicLens/actions/workflows/ci.yml/badge.svg)](https://github.com/dpat0103/CivicLens/actions/workflows/ci.yml)
+[![Live site](https://img.shields.io/badge/live-civic--lens--khaki.vercel.app-0b6e4f)](https://civic-lens-khaki.vercel.app)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 CivicLens helps residents see how their New Jersey town is changing and compare it with nearby towns. Explore rent, household income, property taxes, housing construction, and commuting across 564 municipalities.
 
 [Open CivicLens](https://civic-lens-khaki.vercel.app) · [Compare Montclair and Bloomfield](https://civic-lens-khaki.vercel.app/compare?fips=3401347500&fips=3401306260) · [CI](https://github.com/dpat0103/CivicLens/actions/workflows/ci.yml)
@@ -39,6 +43,29 @@ An old seeded dataset mixed generated municipal employment with measured county 
 
 The Compare endpoint now fetches locations and metric histories in **two database queries**. The previous code issued 12 queries for a six-town comparison. A regression test checks the fixed query count and verifies that towns use the same vintage when their latest releases differ.
 
+### How Ask keeps numbers honest
+
+The data is numeric, and a language model handed a table of figures will write a fluent, wrong one. Ask is therefore built so a model never supplies a value:
+
+```mermaid
+flowchart LR
+  Q[Question] --> R[Resolve town names to FIPS]
+  R --> C{Rule-based intent router}
+  C -- lookup / compare --> S[SQL query] --> T[Formatted answer, no model]
+  C -- why / methodology --> H[Hybrid retrieval: dense + BM25] --> G[Generator] --> K{Every number in the retrieved text?}
+  K -- yes --> A[Generated answer]
+  K -- no --> E[Extractive answer from the same text]
+  C -- outside the data --> X[Refusal with suggestions]
+```
+
+- **Values come from SQL.** Lookups and comparisons are answered by a database query and a format string, with no model involved.
+- **Only "why" questions reach a model**, and only with retrieved records and methodology notes in the prompt.
+- **Numbers are checked in code, not by prompt.** A generated answer containing a figure the retrieved text does not contain is discarded for an extractive answer built from that text.
+- **Routing is a correctness boundary**, so it is rule-based and covered by parametrised tests rather than delegated to a second model call.
+- **Every answer is traceable.** Responses carry the retrieved chunk ids, the resolved FIPS codes, the generator used and the numeric-check result. A labelled eval set measures retrieval quality.
+
+The design notes are in [backend/app/rag/\_\_init\_\_.py](backend/app/rag/__init__.py).
+
 ## Run locally
 
 Use Python 3.12 and Node 20 or later. From `backend/`, create and activate `.venv`, then install the development dependencies.
@@ -60,4 +87,8 @@ From `frontend/`, run `npm ci`. Start both servers from the repository root with
 
 CI runs Ruff, pytest, frontend lint, a production build, and Playwright browser checks. The browser suite uses a fixture API on port 8008 and the built frontend on port 3197. For a local run, build with `NEXT_PUBLIC_API_URL=http://127.0.0.1:8008`, then run `npx playwright test` from `frontend/`. Set `CIVICLENS_PYTHON` to the Python virtual environment executable if it is not on your path.
 
-CivicLens is an independent project.
+## Contributing
+
+Bug reports and ideas are welcome through the issue templates. Pull requests use a template with a test plan, and notable changes are recorded in [CHANGELOG.md](CHANGELOG.md).
+
+CivicLens is an independent project, released under the [MIT License](LICENSE).
