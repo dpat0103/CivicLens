@@ -333,7 +333,7 @@ def main():
         print(f"  Simulated rows after real:     {stale}")
         print(f"  Single-year from ingestion gap: {single_year}")
         if implausible or stale:
-            print("\n  Run `python -m ingestion.repair_data` to fix.")
+            print("\n  Rebuild the release from official sources to fix (docs/data-release.md).")
         if single_year:
             print("  Fetch more ACS vintages:")
             print("    python -m ingestion.fetch_census --start-year 2019 --end-year 2023")
