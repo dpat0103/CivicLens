@@ -1,6 +1,6 @@
 # CivicLens
 
-[![CI](https://github.com/dpat0103/CivicLens/actions/workflows/ci.yml/badge.svg)](https://github.com/dpat0103/CivicLens/actions/workflows/ci.yml)
+[![CI](https://github.com/dpat0103/CivicLens/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/dpat0103/CivicLens/actions/workflows/ci.yml)
 [![Live site](https://img.shields.io/badge/live-civic--lens--khaki.vercel.app-0b6e4f)](https://civic-lens-khaki.vercel.app)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -68,7 +68,7 @@ The design notes are in [backend/app/rag/\_\_init\_\_.py](backend/app/rag/__init
 
 ## Run locally
 
-Use Python 3.12 and Node 20 or later. From `backend/`, create and activate `.venv`, then install the development dependencies.
+Use Python 3.12 and Node 24. From `backend/`, create and activate `.venv`, then install the development dependencies.
 
 ```sh
 python -m pip install -r requirements-dev.txt
