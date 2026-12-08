@@ -51,6 +51,8 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
+    # Lets the Ask page say how long to wait after a 429.
+    expose_headers=["Retry-After"],
 )
 
 app.include_router(locations.router)

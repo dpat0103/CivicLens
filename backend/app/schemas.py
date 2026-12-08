@@ -1,5 +1,8 @@
-from pydantic import BaseModel, ConfigDict
-from typing import Literal, Optional
+from pydantic import BaseModel, ConfigDict, StringConstraints
+from typing import Annotated, Literal, Optional
+
+# Longer than any real question, short enough to bound retrieval and model cost.
+MAX_QUESTION_LENGTH = 300
 
 
 class LocationOut(BaseModel):
@@ -172,7 +175,9 @@ class ResolvedPlaceOut(BaseModel):
 
 
 class AskRequest(BaseModel):
-    question: str
+    question: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_QUESTION_LENGTH)
+    ]
 
 
 class AskResponse(BaseModel):
