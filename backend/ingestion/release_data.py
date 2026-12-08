@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.database import Base
 from app.models import Location, Metric
 from app.rag.store import RagChunk
+from ingestion.fetch_census import ACS_KEYS
 from ingestion.seed_data import MUNICIPALITIES, build_metric_rows
 
 LABOR_KEYS = {"employment", "unemployment_rate"}
@@ -23,6 +24,10 @@ CONSTRUCTION_KEYS = ("housing_units_authorized", "housing_units_certified")
 # reported zero is common and is not an error. A drop of this size is still
 # worth a look, since a town that stopped filing can read as a real collapse.
 CONSTRUCTION_DROP_REVIEW = 100
+# Census suppresses some estimates for very small towns (median rent covers
+# about 96% of towns in each vintage). A vintage below this share is a
+# failed or partial load, not suppression.
+MIN_ACS_COVERAGE = 0.9
 
 
 def release_errors(db: Session, acs_start: int, acs_end: int, bls_end: int) -> list[str]:
@@ -43,6 +48,7 @@ def release_errors(db: Session, acs_start: int, acs_end: int, bls_end: int) -> l
         if row["period"] > 2023 or row["metric_key"] in {"property_crime_rate", "violent_crime_rate"}
     }
     measured = set()
+    acs_counts = defaultdict(int)
     labor_values = defaultdict(set)
     invalid = defaultdict(int)
 
@@ -64,12 +70,15 @@ def release_errors(db: Session, acs_start: int, acs_end: int, bls_end: int) -> l
                 invalid["labor observations without countywide LAUS scope"] += 1
             labor_values[(location.county, key, row.period)].add(row.value)
         measured.add((location.id, key, row.period))
+        if key in ACS_KEYS:
+            acs_counts[key, row.period] += 1
 
     invalid["county labor vintages with inconsistent town values"] = sum(
         len(values) > 1 for values in labor_values.values()
     )
+    vintages = range(acs_start, acs_end + 1)
     for loc in locations:
-        for period in {acs_start, acs_end}:
+        for period in vintages:
             if (loc.id, "population", period) not in measured:
                 invalid["missing required ACS population observations"] += 1
         for key in LABOR_KEYS:
@@ -77,6 +86,12 @@ def release_errors(db: Session, acs_start: int, acs_end: int, bls_end: int) -> l
                 invalid["missing latest county labor observations"] += 1
 
     errors.extend(f"{count} {reason}." for reason, count in sorted(invalid.items()) if count)
+    minimum = MIN_ACS_COVERAGE * len(locations)
+    for key in sorted(ACS_KEYS - {"population"}):
+        thin = [period for period in vintages if acs_counts[key, period] < minimum]
+        if thin:
+            years = ", ".join(f"{p} ({acs_counts[key, p]} towns)" for p in thin)
+            errors.append(f"ACS {key} is missing or incomplete for {years}.")
     return errors
 
 
@@ -115,7 +130,7 @@ def build_database(path: Path, acs_start: int, acs_end: int, bls_end: int) -> No
     env = {**os.environ, "DATABASE_URL": f"sqlite:///{path.as_posix()}", "EMBEDDING_PROVIDER": "hashing"}
     jobs = [
         ("seed_locations", "--year", str(acs_end)),
-        ("fetch_census", "--start-year", str(acs_start), "--end-year", str(acs_end)),
+        ("fetch_census", "--start-year", str(acs_start), "--end-year", str(acs_end), "--strict"),
         ("fetch_bls_batch", "--start-year", str(acs_start), "--end-year", str(bls_end)),
         ("fetch_nj_housing",),
         (

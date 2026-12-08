@@ -92,6 +92,13 @@ RATIO_METRICS = [
     ),
 ]
 
+# Every indicator this module writes, for release validation.
+ACS_KEYS = (
+    {key for key, *_ in VARIABLE_MAP.values()}
+    | {key for _, _, (key, *_) in RATIO_METRICS}
+    | {"avg_commute_minutes"}
+)
+
 
 def _ratio(numerator_raws, denominator_raw) -> float | None:
     """Numerator sum as a percentage of denominator, or None.
@@ -371,6 +378,11 @@ if __name__ == "__main__":
     parser.add_argument("--start-year", type=int, help="First vintage, inclusive.")
     parser.add_argument("--end-year", type=int, help="Last vintage, inclusive.")
     parser.add_argument("--state", default="34", help="Kept for CLI compatibility; NJ only.")
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Stop on a vintage that cannot be fetched instead of skipping it. Release builds use this.",
+    )
     args = parser.parse_args()
 
     if args.year and (args.start_year or args.end_year):
@@ -402,7 +414,10 @@ if __name__ == "__main__":
             rows = fetch_metrics(year, key)
         except Exception as exc:
             # Older vintages are occasionally unavailable at this geography
-            # level. Skip rather than abort so one gap doesn't lose the rest.
+            # level. Exploratory runs skip the gap so one vintage doesn't lose
+            # the rest; a release must not publish with one missing.
+            if args.strict:
+                raise SystemExit(f"Could not fetch ACS {year}: {exc}") from exc
             print(f"  Skipped {year}: {exc}")
             continue
 
