@@ -49,16 +49,19 @@ NUMERIC_PASSED = "passed"
 NUMERIC_FAILED_FALLBACK = "failed_fallback"
 
 
-def _metric_rows(db: Session, fips: str, metric_key: str) -> list[models.Metric]:
-    loc = db.query(models.Location).filter(models.Location.fips == fips).first()
-    if not loc:
-        return []
-    return (
+def _metric_rows(db: Session, fips: str, metric_keys: list[str]) -> dict[str, list[models.Metric]]:
+    """Every requested series for one town, oldest period first, in one query."""
+    rows = (
         db.query(models.Metric)
-        .filter(models.Metric.location_id == loc.id, models.Metric.metric_key == metric_key)
+        .join(models.Location)
+        .filter(models.Location.fips == fips, models.Metric.metric_key.in_(metric_keys))
         .order_by(models.Metric.period)
         .all()
     )
+    by_key: dict[str, list[models.Metric]] = defaultdict(list)
+    for row in rows:
+        by_key[row.metric_key].append(row)
+    return by_key
 
 
 # Shown when a question falls outside the data. Concrete examples are far
@@ -130,8 +133,9 @@ def _answer_lookup(db: Session, question: str, places, metric_keys, year: int | 
     place = places[0]
     sentences, citations, provenances = [], [], set()
 
+    series_by_key = _metric_rows(db, place.fips, metric_keys)
     for key in metric_keys:
-        rows = _metric_rows(db, place.fips, key)
+        rows = series_by_key.get(key, [])
         if year is not None:
             rows = [row for row in rows if row.period == year]
         if not rows:

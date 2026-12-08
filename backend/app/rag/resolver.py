@@ -12,9 +12,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import models
+from .cache import SnapshotCache
 
 
 @dataclass
@@ -31,17 +33,42 @@ def _normalize(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9 ]+", " ", text.lower()).split())
 
 
+@dataclass(frozen=True)
+class _Place:
+    fips: str
+    name: str
+    county: str | None
+    needle: str
+
+
+def _load_places(db: Session) -> list[_Place]:
+    """Every location with its search form, longest name first so "Union City" wins over "Union"."""
+    places = [
+        _Place(loc.fips, loc.name, loc.county, f" {_normalize(loc.name)} ")
+        for loc in db.query(models.Location).all()
+    ]
+    return sorted(places, key=lambda place: len(place.name), reverse=True)
+
+
+_places_cache = SnapshotCache(
+    select(
+        func.count(models.Location.id),
+        func.max(models.Location.id),
+        func.sum(func.length(models.Location.name)),
+    ),
+    _load_places,
+)
+
+
 def resolve_places(db: Session, query: str) -> list[ResolvedPlace]:
     """Return every municipality mentioned in the query, in order of appearance."""
-    locations = db.query(models.Location).all()
     haystack = f" {_normalize(query)} "
 
     candidates: list[tuple[int, ResolvedPlace]] = []
     consumed: list[tuple[int, int]] = []
 
-    # Longest names first so "Union City" wins over "Union".
-    for loc in sorted(locations, key=lambda candidate: len(candidate.name), reverse=True):
-        needle = f" {_normalize(loc.name)} "
+    for loc in _places_cache.get(db):
+        needle = loc.needle
         # Check every occurrence, not just the first: in "Union City and
         # Union" the first " union " sits inside the longer name already
         # matched, and the standalone mention comes later.
@@ -70,7 +97,7 @@ def resolve_places(db: Session, query: str) -> list[ResolvedPlace]:
 
 
 def known_place_names(db: Session) -> list[str]:
-    return sorted(loc.name for loc in db.query(models.Location).all())
+    return sorted(place.name for place in _places_cache.get(db))
 
 
 def strip_places(query: str, places: list[ResolvedPlace]) -> str:

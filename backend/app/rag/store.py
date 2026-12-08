@@ -15,17 +15,23 @@ candidate set after metadata filtering. At 564 New Jersey municipalities
 that is a little over 2k vectors, cheaper to rank in process than a
 network hop to an external index. A pgvector index would only pay off at a
 much larger corpus, and `search` is the one function it would replace.
+
+The decoded corpus is held in process (see snapshot cache below) and
+reloaded only when the rag_chunks table changes, so a question costs one
+small aggregate query instead of a scan that decodes every embedding.
 """
 
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass, field
 
 import numpy as np
-from sqlalchemy import Column, Integer, String, Text, delete, select
+from sqlalchemy import Column, Integer, String, Text, delete, func, select
 from sqlalchemy.orm import Session
 
 from ..database import Base
+from .cache import SnapshotCache
 from .corpus import Chunk
 from .lexical import BM25Index, reciprocal_rank_fusion
 
@@ -91,10 +97,76 @@ def index_corpus(db: Session, chunks: list[Chunk], embedder) -> int:
     return len(chunks)
 
 
+@dataclass(frozen=True)
+class ChunkRecord:
+    """A stored chunk without its embedding, safe to share across requests."""
+
+    chunk_id: str
+    kind: str
+    text: str
+    fips: str | None
+    location_name: str | None
+    category: str | None
+    metric_keys: str
+    periods: str
+    sources: str
+    source_urls: str
+    provenance: str
+
+
+@dataclass
+class _Corpus:
+    records: list[ChunkRecord]
+    matrix: np.ndarray
+    # BM25 statistics depend on the documents indexed, so each distinct
+    # filter gets its own index. Filters are one or a few towns, so these
+    # stay small; the unfiltered index is the one worth keeping.
+    lexical: dict[tuple, BM25Index] = field(default_factory=dict)
+
+    def bm25(self, key: tuple, positions: list[int]) -> BM25Index:
+        index = self.lexical.get(key)
+        if index is None:
+            if len(self.lexical) >= 256:
+                self.lexical.clear()
+            index = self.lexical[key] = BM25Index([self.records[i].text for i in positions])
+        return index
+
+
+def _load_corpus(db: Session) -> _Corpus:
+    rows = db.execute(select(RagChunk).order_by(RagChunk.id)).scalars().all()
+    records = [
+        ChunkRecord(
+            chunk_id=r.chunk_id,
+            kind=r.kind,
+            text=r.text,
+            fips=r.fips,
+            location_name=r.location_name,
+            category=r.category,
+            metric_keys=r.metric_keys,
+            periods=r.periods,
+            sources=r.sources,
+            source_urls=r.source_urls,
+            provenance=r.provenance,
+        )
+        for r in rows
+    ]
+    dim = rows[0].embedding_dim if rows else 0
+    matrix = np.array([json.loads(r.embedding) for r in rows], dtype=np.float32).reshape(len(rows), dim)
+    return _Corpus(records, matrix)
+
+
+# index_corpus replaces every row, so the row count, highest id and total
+# text length change together whenever the index is rebuilt with new data.
+_corpus_cache = SnapshotCache(
+    select(func.count(RagChunk.id), func.max(RagChunk.id), func.sum(func.length(RagChunk.text))),
+    _load_corpus,
+)
+
+
 class Retrieved:
     __slots__ = ("row", "score")
 
-    def __init__(self, row: RagChunk, score: float):
+    def __init__(self, row: ChunkRecord, score: float):
         self.row = row
         self.score = score
 
@@ -139,29 +211,29 @@ def search(
 
     3. Truncate to top_k.
     """
-    stmt = select(RagChunk)
-    clauses = []
-    if fips_filter:
+    corpus = _corpus_cache.get(db)
+    wanted_fips = set(fips_filter or ())
+    wanted_kinds = set(kinds or ())
+    positions = [
+        i
+        for i, r in enumerate(corpus.records)
         # Methodology docs have no FIPS and must stay reachable.
-        clauses.append(RagChunk.fips.in_(fips_filter) | RagChunk.fips.is_(None))
-    if kinds:
-        clauses.append(RagChunk.kind.in_(kinds))
-    for clause in clauses:
-        stmt = stmt.where(clause)
-
-    rows = db.execute(stmt).scalars().all()
-    if not rows:
+        if (not wanted_fips or r.fips in wanted_fips or r.fips is None)
+        and (not wanted_kinds or r.kind in wanted_kinds)
+    ]
+    if not positions:
         return []
+    rows = [corpus.records[i] for i in positions]
 
-    matrix = np.array([json.loads(r.embedding) for r in rows], dtype=np.float32)
     # Vectors are stored L2-normalized, so the dot product is the cosine.
-    dense_scores = matrix @ query_vector.astype(np.float32)
+    dense_scores = corpus.matrix[positions] @ query_vector.astype(np.float32)
 
     if not query_text:
         ranked = sorted(zip(rows, dense_scores), key=lambda p: float(p[1]), reverse=True)
         return [Retrieved(row, float(score)) for row, score in ranked[:top_k]]
 
-    lexical_scores = BM25Index([r.text for r in rows]).scores(query_text)
+    filter_key = (tuple(sorted(wanted_fips)), tuple(sorted(wanted_kinds)))
+    lexical_scores = corpus.bm25(filter_key, positions).scores(query_text)
 
     dense_ranking = sorted(range(len(rows)), key=lambda i: -float(dense_scores[i]))
     lexical_ranking = sorted(range(len(rows)), key=lambda i: -lexical_scores[i])
@@ -176,14 +248,16 @@ def search(
 
 
 def corpus_stats(db: Session) -> dict:
-    rows = db.execute(select(RagChunk)).scalars().all()
+    counts = db.execute(
+        select(RagChunk.kind, RagChunk.embedding_provider, func.count(RagChunk.id)).group_by(
+            RagChunk.kind, RagChunk.embedding_provider
+        )
+    ).all()
     by_kind: dict[str, int] = {}
-    providers = set()
-    for r in rows:
-        by_kind[r.kind] = by_kind.get(r.kind, 0) + 1
-        providers.add(r.embedding_provider)
+    for kind, _, n in counts:
+        by_kind[kind] = by_kind.get(kind, 0) + n
     return {
-        "total_chunks": len(rows),
+        "total_chunks": sum(by_kind.values()),
         "by_kind": by_kind,
-        "embedding_provider": sorted(providers),
+        "embedding_provider": sorted({provider for _, provider, _ in counts}),
     }
