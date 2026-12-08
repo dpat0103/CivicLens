@@ -1,3 +1,13 @@
+/** Absolute origin for canonical links, social cards and the sitemap. */
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://civic-lens-khaki.vercel.app").replace(/\/$/, "");
+
+/**
+ * How long a server render waits for the API before leaving the request to
+ * the browser. A warm API answers in well under a second; a sleeping free
+ * instance takes 20-60 seconds, which the browser can show progress for.
+ */
+export const SERVER_FETCH_TIMEOUT_MS = 4000;
+
 export const NAV = [
   { href: "/places", label: "Towns" },
   { href: "/rankings", label: "Rankings" },

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Source_Serif_4 } from "next/font/google";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const inter = Inter({
@@ -21,6 +22,7 @@ const description =
   "Rent, household income, property taxes and new housing for all 564 New Jersey municipalities, from Census, BLS and NJ DCA data.";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "CivicLens: New Jersey town data",
     template: "%s | CivicLens",
@@ -32,6 +34,7 @@ export const metadata: Metadata = {
     siteName: "CivicLens",
     type: "website",
   },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

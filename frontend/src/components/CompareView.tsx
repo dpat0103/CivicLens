@@ -16,11 +16,23 @@ import {
 // to wake (20–60 seconds), so the page says so.
 const SLOW_MS = 4000;
 
-/** `initialFips` comes from ?fips=…, so a shared link never flashes the empty state. */
-export default function CompareView({ initialFips }: { initialFips: string[] }) {
-  const [selected, setSelected] = useState<Location[]>([]);
+/**
+ * `initialFips` comes from ?fips=…, so a shared link never flashes the empty
+ * state. The server passes the towns and comparison when the API answered in
+ * time; otherwise the browser restores the link and shows its progress.
+ */
+export default function CompareView({
+  initialFips,
+  initialSelected,
+  initialData = null,
+}: {
+  initialFips: string[];
+  initialSelected?: Location[];
+  initialData?: CompareResponse | null;
+}) {
+  const [selected, setSelected] = useState<Location[]>(initialSelected ?? []);
   const [restoreError, setRestoreError] = useState<string | null>(null);
-  const [restoring, setRestoring] = useState(initialFips.length > 0);
+  const [restoring, setRestoring] = useState(initialFips.length > 0 && !initialSelected);
   // Which pending operation has been running longer than SLOW_MS.
   const [slowFor, setSlowFor] = useState<string | null>(null);
   // Tagged with the selection it belongs to; loading and staleness derive from the tag.
@@ -28,9 +40,13 @@ export default function CompareView({ initialFips }: { initialFips: string[] }) 
     key: string;
     data: CompareResponse | null;
     error: string | null;
-  }>({ key: "", data: null, error: null });
+  }>(() =>
+    initialSelected && initialData
+      ? { key: initialSelected.map((l) => l.fips).join(","), data: initialData, error: null }
+      : { key: "", data: null, error: null },
+  );
 
-  const initialKey = initialFips.join(",");
+  const initialKey = initialSelected ? "" : initialFips.join(",");
   useEffect(() => {
     if (!initialKey) return;
     const wanted = initialKey.split(",");
@@ -68,7 +84,7 @@ export default function CompareView({ initialFips }: { initialFips: string[] }) 
   const slow = pending !== null && slowFor === pending;
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || current) return;
     let cancelled = false;
     compareLocations(selectionKey.split(","))
       .then((result) => {
@@ -88,7 +104,7 @@ export default function CompareView({ initialFips }: { initialFips: string[] }) 
     return () => {
       cancelled = true;
     };
-  }, [ready, selectionKey]);
+  }, [ready, current, selectionKey]);
 
   function addLocation(loc: Location) {
     if (selected.some((s) => s.fips === loc.fips) || selected.length >= 6) return;
