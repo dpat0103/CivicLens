@@ -117,8 +117,7 @@ def build_fact_cards(db: Session) -> list[Chunk]:
                 # said which town it belonged to. Chunks have to survive
                 # being read in isolation.
                 sentence = (
-                    f"{loc.name} {last.label.lower()} in {last.period} was "
-                    f"{_fmt(last.value, last.unit, key)}"
+                    f"{loc.name} {last.label.lower()} in {last.period} was {_fmt(last.value, last.unit, key)}"
                 )
                 if (
                     first.period != last.period

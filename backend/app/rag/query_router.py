@@ -352,7 +352,7 @@ def route(query: str, place_count: int) -> RoutedQuery:
             Intent.UNSUPPORTED,
             metrics,
             place_count,
-            "that municipality is in the dataset, but the question " "is not about a metric CivicLens tracks",
+            "that municipality is in the dataset, but the question is not about a metric CivicLens tracks",
         )
     return RoutedQuery(
         Intent.UNSUPPORTED, metrics, place_count, "no municipality or metric could be identified"

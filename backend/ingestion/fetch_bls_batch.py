@@ -125,7 +125,7 @@ def upsert(
         .all()
     )
     if not locations:
-        print(f"  No locations found for {county_name} County, skipping " f"(run seed_locations.py first).")
+        print(f"  No locations found for {county_name} County, skipping (run seed_locations.py first).")
         return 0
 
     source = f"Bureau of Labor Statistics, LAUS ({county_name} County)"
@@ -207,7 +207,7 @@ def run(start_year: int, end_year: int, api_key: str):
         if pending_inserts:
             db.bulk_insert_mappings(models.Metric, pending_inserts)
         db.commit()
-        print(f"  {len(pending_inserts):,} inserted, " f"{total - len(pending_inserts):,} updated")
+        print(f"  {len(pending_inserts):,} inserted, {total - len(pending_inserts):,} updated")
     finally:
         db.close()
 
