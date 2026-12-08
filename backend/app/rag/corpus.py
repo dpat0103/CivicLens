@@ -86,14 +86,13 @@ def build_fact_cards(db: Session) -> list[Chunk]:
     """One card per (location, category), templated from real rows."""
     locations = db.query(models.Location).order_by(models.Location.fips).all()
     chunks: list[Chunk] = []
+    # One query for every observation rather than one per location.
+    metrics_by_location: dict[int, list[models.Metric]] = defaultdict(list)
+    for row in db.query(models.Metric).order_by(models.Metric.metric_key, models.Metric.period):
+        metrics_by_location[row.location_id].append(row)
 
     for loc in locations:
-        rows = (
-            db.query(models.Metric)
-            .filter(models.Metric.location_id == loc.id)
-            .order_by(models.Metric.metric_key, models.Metric.period)
-            .all()
-        )
+        rows = metrics_by_location[loc.id]
         by_category: dict[str, list[models.Metric]] = defaultdict(list)
         for r in rows:
             by_category[r.category].append(r)
