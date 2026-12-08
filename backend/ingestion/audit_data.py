@@ -305,8 +305,7 @@ def check_coverage(db, verbose):
         pct = 100 * r.locations / total_locations if total_locations else 0
         flag = "" if pct > 90 else "  <-- sparse"
         print(
-            f"    {r.metric_key:28} {r.locations:4}/{total_locations} "
-            f"({pct:5.1f}%)  {r.first}-{r.last}{flag}"
+            f"    {r.metric_key:28} {r.locations:4}/{total_locations} ({pct:5.1f}%)  {r.first}-{r.last}{flag}"
         )
     print()
 

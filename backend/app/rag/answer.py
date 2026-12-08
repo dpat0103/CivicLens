@@ -122,8 +122,7 @@ def _provenance_note(provenances: set[str]) -> str:
         )
     if "simulated" in provenances:
         return (
-            " Some of the figures above are simulated demonstration data rather "
-            "than measured observations."
+            " Some of the figures above are simulated demonstration data rather than measured observations."
         )
     return ""
 
@@ -150,8 +149,7 @@ def _answer_lookup(db: Session, question: str, places, metric_keys, year: int | 
             latest.source,
         )
         sentence = (
-            f"{latest.label} in {place.name} was {_fmt(latest.value, latest.unit, key)} "
-            f"in {latest.period}"
+            f"{latest.label} in {place.name} was {_fmt(latest.value, latest.unit, key)} in {latest.period}"
         )
         change = series.get("change_3y_pct")
         if change is not None:
