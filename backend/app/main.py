@@ -7,11 +7,10 @@ Three groups of endpoints:
     /metrics     indicator catalog and statewide rankings
     /ask         natural-language questions (see app.rag)
 
-Table creation runs at import. That is fine for SQLite and for a schema this
-small, but note that create_all() only creates missing tables and never
-alters existing ones, so a column added to a model will not appear in a
-database that already has that table. Schema changes therefore need a
-migration; see ingestion/migrate_provenance.py for the pattern.
+Table creation runs at import and only creates missing tables. Databases are
+never migrated in place: each data release is built into a new database and
+copied into an empty one (docs/data-release.md), so a schema change ships
+with the next release.
 """
 
 import os
