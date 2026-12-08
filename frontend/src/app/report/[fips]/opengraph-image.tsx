@@ -1,7 +1,6 @@
 import { ImageResponse } from "next/og";
 import { getAreaReport } from "@/lib/api";
-import { formatValue } from "@/lib/format";
-import { METRICS, metricLabel, ordinal, periodLabel } from "@/lib/metrics";
+import { METRICS, formatMetric, metricLabel, periodLabel, rankLabel } from "@/lib/metrics";
 import { SERVER_FETCH_TIMEOUT_MS } from "@/lib/site";
 
 export const alt = "A CivicLens town report: rent, income, property taxes and population, ranked among New Jersey towns";
@@ -45,8 +44,8 @@ export default async function Image({ params }: { params: Promise<{ fips: string
     const s = series.get(key);
     if (!s) return [];
     const ctx = report?.context[key];
-    const rank = ctx && ctx.period === s.latest_period ? `${ordinal(ctx.rank)} of ${ctx.count} NJ towns` : null;
-    return [{ key, value: formatValue(s.latest_value, METRICS[key]?.unit ?? s.unit), period: periodLabel(key, s.latest_period), rank }];
+    const rank = ctx && ctx.period === s.latest_period ? `${rankLabel(ctx.rank, ctx.ties)} of ${ctx.count} NJ towns` : null;
+    return [{ key, value: formatMetric(key, s.latest_value, METRICS[key]?.unit ?? s.unit), period: periodLabel(key, s.latest_period), rank }];
   });
 
   return new ImageResponse(
