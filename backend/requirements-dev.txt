@@ -1,4 +1,4 @@
 -r requirements-ingestion.txt
-pytest==8.4.2
+pytest==9.2.0
 httpx2==2.18.1
 ruff==0.17.6
