@@ -13,8 +13,8 @@ test("rankings restore their county filter from the link and download as CSV", a
   await page.getByRole("button", { name: "Download CSV" }).click();
   const csv = await readFile((await (await download).path())!, "utf8");
   const lines = csv.trim().split("\n");
-  expect(lines[0]).toBe("rank,town,county,fips,Median rent,period");
-  expect(lines[1]).toBe("4,Montclair,Essex,3401347500,2041,2019–2023");
+  expect(lines[0]).toBe("rank,town,county,fips,Median rent,period,census_cap");
+  expect(lines[1]).toBe("4,Montclair,Essex,3401347500,2041,2019–2023,");
   expect(lines).toHaveLength(4);
 });
 
@@ -25,4 +25,22 @@ test("countywide indicators are ranked by county", async ({ page }) => {
   await expect(page.getByRole("columnheader", { name: "County" })).toBeVisible();
   await expect(page.getByText("Essex County", { exact: true })).toBeVisible();
   await expect(page.getByLabel("County")).toHaveCount(0);
+});
+
+test("towns at a Census cap show the limit and share a rank", async ({ page }) => {
+  await page.goto("/rankings?metric=median_household_income");
+  await expect(page.getByText("2 towns are at the Census limit of $250,000+")).toBeVisible();
+  const rows = page.getByRole("table").getByRole("row");
+  await expect(rows.nth(1)).toContainText("Tied for 1");
+  await expect(rows.nth(1)).toContainText("$250,000+");
+  await expect(rows.nth(2)).toContainText("Tied for 1");
+  await expect(rows.nth(3)).not.toContainText("Tied");
+
+  await page.goto("/report/3402160900");
+  const income = page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { name: "Median household income" }) });
+  await expect(income).toContainText("$250,000+");
+  await expect(income).toContainText("Tied for 1st");
+  await expect(income).toContainText("The Census publishes only that the figure is beyond this limit.");
 });

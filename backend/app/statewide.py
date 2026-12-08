@@ -17,6 +17,7 @@ from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from . import models
+from .census_caps import capped
 from .observations import CONSTRUCTION_KEYS, LEGACY_DEMO_KEYS
 
 COUNTYWIDE_KEYS = {"employment", "unemployment_rate"}
@@ -42,12 +43,14 @@ def choose_period(counts: dict[int, int]) -> int | None:
 
 
 def position(value: float, values: list[float]) -> dict:
-    """Rank 1 is the highest value. Percentile is the share of the others below."""
+    """Rank 1 is the highest value. Equal values share a rank, so every town
+    at a Census cap is tied. Percentile is the share of the others below."""
     n = len(values)
     above = sum(v > value for v in values)
     below = sum(v < value for v in values)
     return {
         "rank": above + 1,
+        "ties": n - above - below,
         "count": n,
         "percentile": round(below / (n - 1) * 100) if n > 1 else None,
     }
@@ -132,6 +135,7 @@ def _entries(key: str, rows: list, population: dict[int, dict[int, float]]) -> l
                 "county": row.county,
                 "value": row.value,
                 "compared_value": compared,
+                "capped": capped(key, row.value),
                 "provenance": row.provenance,
             }
         )
@@ -232,6 +236,7 @@ def town_context(db: Session, location: models.Location, periods: dict[str, list
             "county_median": None,
             "county_rank": None,
             "county_count": None,
+            "capped": own["capped"],
         }
         if scope(key) == "municipality" and len(county_values) > 1:
             county_position = position(own["compared_value"], county_values)

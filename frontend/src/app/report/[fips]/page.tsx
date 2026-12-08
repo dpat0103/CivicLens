@@ -8,8 +8,17 @@ import RentIncomeChart from "@/components/RentIncomeChart";
 import SectionTabs from "@/components/SectionTabs";
 import { Callout, Container, SectionHeading, buttonClass } from "@/components/ui";
 import { getAreaReport, ApiError, type AreaReport, type MetricSeries } from "@/lib/api";
-import { formatPct, formatValue } from "@/lib/format";
-import { CATEGORY_LABELS, CATEGORY_ORDER, METRICS, metricLabel, ordinal, periodLabel } from "@/lib/metrics";
+import { formatPct } from "@/lib/format";
+import {
+  CATEGORY_LABELS,
+  CATEGORY_ORDER,
+  METRICS,
+  cappedSide,
+  formatMetric,
+  metricLabel,
+  periodLabel,
+  rankLabel,
+} from "@/lib/metrics";
 
 const KEY_FACTS = ["population", "median_household_income", "median_rent", "average_property_tax"];
 
@@ -26,7 +35,11 @@ export async function generateMetadata({ params }: PageProps<"/report/[fips]">):
   }
 }
 
-/** Rent and income change between the latest five-year window and the last one that doesn't overlap it. */
+/**
+ * Rent and income change between the latest five-year window and the last one
+ * that doesn't overlap it. "capped" when either end of either series is a
+ * Census cap, since the true change is then unknown.
+ */
 function affordabilityChange(rent?: MetricSeries, income?: MetricSeries) {
   if (!rent || !income || rent.provenance !== "measured" || income.provenance !== "measured") return null;
   const incomeBy = new Map(income.history.map((p) => [p.period, p.value]));
@@ -37,6 +50,13 @@ function affordabilityChange(rent?: MetricSeries, income?: MetricSeries) {
   if (current === undefined || baseline === undefined) return null;
   const [r0, i0] = [rentBy.get(baseline)!, incomeBy.get(baseline)!];
   if (r0 <= 0 || i0 <= 0) return null;
+  const ends = [
+    ["median_rent", r0],
+    ["median_rent", rentBy.get(current)!],
+    ["median_household_income", i0],
+    ["median_household_income", incomeBy.get(current)!],
+  ] as const;
+  if (ends.some(([key, value]) => cappedSide(key, value))) return "capped" as const;
   return {
     current,
     baseline,
@@ -143,12 +163,12 @@ export default async function ReportPage({ params }: PageProps<"/report/[fips]">
                   <dt className="text-sm text-ink-muted">{metricLabel(key, series?.label)}</dt>
                   <dd>
                     <span className="block text-[1.75rem] font-semibold leading-none tracking-tight text-ink">
-                      {series ? formatValue(series.latest_value, METRICS[key]?.unit ?? series.unit) : "Not reported"}
+                      {series ? formatMetric(key, series.latest_value, METRICS[key]?.unit ?? series.unit) : "Not reported"}
                     </span>
                     {series && (
                       <span className="tabular mt-1.5 block text-xs text-ink-faint">
                         {periodLabel(key, series.latest_period)}
-                        {ctx && ctx.period === series.latest_period && ` · ${ordinal(ctx.rank)} of ${ctx.count.toLocaleString()}`}
+                        {ctx && ctx.period === series.latest_period && ` · ${rankLabel(ctx.rank, ctx.ties)} of ${ctx.count.toLocaleString()}`}
                       </span>
                     )}
                   </dd>
@@ -166,7 +186,12 @@ export default async function ReportPage({ params }: PageProps<"/report/[fips]">
           <SectionHeading id="summary" eyebrow="Summary" title="Can people afford to rent here?" />
           <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <div>
-              {trend ? (
+              {trend === "capped" ? (
+                <p className="max-w-2xl text-ink-muted">
+                  The Census publishes {location.name}&rsquo;s median rent or income only as beyond its reporting limit
+                  in one of the periods, so the change can&rsquo;t be measured.
+                </p>
+              ) : trend ? (
                 <p className="max-w-2xl text-lg leading-relaxed text-ink">
                   From {trend.baseline - 4}–{trend.baseline} to {trend.current - 4}–{trend.current}, median rent in{" "}
                   {location.name} changed <strong className="font-semibold">{formatPct(trend.rent)}</strong> and median
@@ -194,13 +219,13 @@ export default async function ReportPage({ params }: PageProps<"/report/[fips]">
                   <div key={key}>
                     <dt className="text-sm text-ink-muted">{metricLabel(key)}</dt>
                     <dd className="mt-0.5 text-xl font-semibold text-ink">
-                      {series ? formatValue(series.latest_value, METRICS[key].unit) : "Not reported"}
+                      {series ? formatMetric(key, series.latest_value) : "Not reported"}
                     </dd>
                     {series && (
                       <dd className="tabular text-xs text-ink-faint">
                         {periodLabel(key, series.latest_period)}
                         {ctx?.state.median != null &&
-                          ` · NJ median ${formatValue(ctx.state.median, METRICS[key].unit)}${
+                          ` · NJ median ${formatMetric(key, ctx.state.median)}${
                             ctx.period !== series.latest_period ? ` in ${periodLabel(key, ctx.period)}` : ""
                           }`}
                       </dd>

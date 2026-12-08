@@ -1,4 +1,4 @@
-import type { MetricContext, MetricSeries } from "@/lib/api";
+import type { Capped, MetricContext, MetricSeries } from "@/lib/api";
 import { formatPct, formatValue } from "@/lib/format";
 
 /** Which way is better for residents, where that is not a matter of opinion. */
@@ -73,6 +73,44 @@ export const CATEGORY_LABELS: Record<string, string> = {
   transportation: "Getting around",
 };
 
+/**
+ * ACS publishes a median beyond its table range as a code one step past the
+ * limit: $3,501 means "$3,500 or more", $99 means "less than $100". Mirrors
+ * backend/app/census_caps.py, which also flags these values in the API.
+ */
+const CENSUS_CODES: Record<string, [number | null, number | null]> = {
+  median_rent: [99, 3501],
+  median_home_value: [9999, 2000001],
+  median_household_income: [2499, 250001],
+  rent_burden_pct: [9, 51],
+};
+
+export function cappedSide(key: string, value: number | null | undefined): Capped {
+  const [low, high] = CENSUS_CODES[key] ?? [null, null];
+  if (value == null) return null;
+  if (value === high) return "above";
+  if (value === low) return "below";
+  return null;
+}
+
+export const CAP_NOTE = "The Census publishes only that the figure is beyond this limit.";
+
+/** A figure in its indicator's unit, with Census caps shown as "$3,500+" or "under $100". */
+export function formatMetric(
+  key: string,
+  value: number | null | undefined,
+  unit: string | null = METRICS[key]?.unit ?? null,
+) {
+  const side = cappedSide(key, value);
+  if (value == null || !side) return formatValue(value, unit);
+  return side === "above" ? `${formatValue(value - 1, unit)}+` : `under ${formatValue(value + 1, unit)}`;
+}
+
+/** "1st", or "Tied for 1st" when other towns share the value. */
+export function rankLabel(rank: number, ties = 1) {
+  return ties > 1 ? `Tied for ${ordinal(rank)}` : ordinal(rank);
+}
+
 export function metricLabel(key: string, fallback?: string) {
   return METRICS[key]?.label ?? fallback?.replace(" (Countywide)", "") ?? key;
 }
@@ -112,6 +150,8 @@ export function changeFor(series: MetricSeries): Change | null {
   if (baselinePeriod == null || baselinePeriod > series.latest_period - (annual ? 1 : 5)) return null;
   const baseline = series.history.find((point) => point.period === baselinePeriod);
   if (!baseline) return null;
+  // The true value behind a Census cap is unknown, so is any change to or from it.
+  if (cappedSide(series.metric_key, baseline.value) || cappedSide(series.metric_key, series.latest_value)) return null;
 
   const unit = METRICS[series.metric_key]?.unit ?? series.unit;
   let delta: number;
@@ -141,12 +181,12 @@ export const TONE_CLASS: Record<Tone, string> = {
 };
 
 /** The value a ranking compares, which is a per-resident rate for construction counts. */
-export function formatCompared(context: MetricContext, unit: string | null, value = context.value) {
-  return context.measure === "per_1000" ? `${value.toFixed(1)} per 1,000 residents` : formatValue(value, unit);
+export function formatCompared(context: MetricContext, key: string, unit: string | null, value = context.value) {
+  return context.measure === "per_1000" ? `${value.toFixed(1)} per 1,000 residents` : formatMetric(key, value, unit);
 }
 
 /** "4th highest of 564 towns" or "2nd highest of 21 counties". */
 export function rankPhrase(context: MetricContext) {
   const peers = context.scope === "county" ? "counties" : "NJ towns";
-  return `${ordinal(context.rank)} highest of ${context.count.toLocaleString()} ${peers}`;
+  return `${rankLabel(context.rank, context.ties)} highest of ${context.count.toLocaleString()} ${peers}`;
 }

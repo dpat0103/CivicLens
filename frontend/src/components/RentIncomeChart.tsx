@@ -17,7 +17,9 @@ const SERIES = [
 /** Rent and income growth on one axis, both indexed to 100 in the first shared period. */
 export default function RentIncomeChart({ rent, income }: { rent: MetricPoint[]; income: MetricPoint[] }) {
   const incomeBy = new Map(income.map((p) => [p.period, p.value]));
-  const shared = rent.filter((p) => incomeBy.has(p.period) && p.value > 0);
+  // A capped Census value ($3,501 for "$3,500 or more") has no true level to index.
+  const cappedPeriods = new Set([...rent, ...income].filter((p) => p.capped).map((p) => p.period));
+  const shared = rent.filter((p) => incomeBy.has(p.period) && p.value > 0 && !cappedPeriods.has(p.period));
   if (shared.length < 2) return null;
   const base = { rent: shared[0].value, income: incomeBy.get(shared[0].period)! };
   const rows: Row[] = shared.map((p) => ({

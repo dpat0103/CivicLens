@@ -27,9 +27,9 @@ def client(client_for, db):
 
 def test_position_ranks_highest_first_and_counts_ties_once():
     values = [10, 20, 20, 30]
-    assert statewide.position(30, values) == {"rank": 1, "count": 4, "percentile": 100}
-    assert statewide.position(20, values) == {"rank": 2, "count": 4, "percentile": 33}
-    assert statewide.position(10, values) == {"rank": 4, "count": 4, "percentile": 0}
+    assert statewide.position(30, values) == {"rank": 1, "ties": 1, "count": 4, "percentile": 100}
+    assert statewide.position(20, values) == {"rank": 2, "ties": 2, "count": 4, "percentile": 33}
+    assert statewide.position(10, values) == {"rank": 4, "ties": 1, "count": 4, "percentile": 0}
     assert statewide.position(5, [5])["percentile"] is None
 
 
@@ -141,3 +141,26 @@ def test_a_town_ahead_of_the_state_is_ranked_in_the_shared_period(client_for, em
     empty_db.commit()
     rent = client_for(empty_db).get("/locations/3401347500/report").json()["context"]["median_rent"]
     assert (rent["period"], rent["count"], rent["rank"]) == (2023, len(TOWNS), 4)
+
+
+def test_towns_at_the_census_rent_cap_are_flagged_and_tied(client_for, empty_db):
+    populate(empty_db)
+    towns = {t.fips: t for t in empty_db.query(Location)}
+    for fips in ("3401347500", "3401351000"):
+        empty_db.query(Metric).filter(
+            Metric.location_id == towns[fips].id, Metric.metric_key == "median_rent", Metric.period == 2023
+        ).update({"value": 3501})
+    empty_db.commit()
+    client = client_for(empty_db)
+    rows = client.get("/metrics/median_rent/rankings").json()["rows"]
+    assert [(r["name"], r["rank"], r["capped"]) for r in rows[:3]] == [
+        ("Montclair", 1, "above"),
+        ("Newark", 1, "above"),
+        (rows[2]["name"], 3, None),
+    ]
+    report = client.get("/locations/3401347500/report").json()
+    context = report["context"]["median_rent"]
+    assert (context["rank"], context["ties"], context["capped"]) == (1, 2, "above")
+    rent = next(s for s in report["categories"]["housing"] if s["metric_key"] == "median_rent")
+    assert rent["latest_capped"] == "above"
+    assert rent["change_5y_pct"] is None and rent["change_1y_pct"] is None

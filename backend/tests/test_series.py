@@ -51,3 +51,19 @@ def test_headline_changes_ranked_by_magnitude_either_direction():
     changes = headline_changes(data, top_n=2)
     assert [c["metric_key"] for c in changes] == ["b", "c"]
     assert changes[0]["baseline_period"] == 2020
+
+
+def test_no_change_is_computed_from_or_to_a_census_cap():
+    s = series([(2019, 3200.0), (2024, 3501.0)], key="median_rent", unit="$")
+    assert s["latest_capped"] == "above"
+    assert s["history"][-1]["capped"] == "above"
+    assert (s["change_5y_pct"], s["baseline_5y_period"]) == (None, 2019)
+    s = series([(2019, 99.0), (2024, 850.0)], key="median_rent", unit="$")
+    assert s["history"][0]["capped"] == "below"
+    assert s["change_5y_pct"] is None
+
+
+def test_caps_only_apply_to_their_own_indicator():
+    s = series([(2019, 3000.0), (2024, 3501.0)], key="average_property_tax", unit="$")
+    assert s["latest_capped"] is None
+    assert s["change_5y_pct"] == 16.7

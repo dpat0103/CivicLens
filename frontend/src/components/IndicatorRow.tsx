@@ -1,7 +1,18 @@
 import Link from "next/link";
 import type { MetricContext, MetricSeries } from "@/lib/api";
-import { formatValue } from "@/lib/format";
-import { METRICS, TONE_CLASS, changeFor, isAnnual, metricLabel, ordinal, periodLabel } from "@/lib/metrics";
+import {
+  CAP_NOTE,
+  METRICS,
+  TONE_CLASS,
+  cappedSide,
+  changeFor,
+  formatMetric,
+  isAnnual,
+  metricLabel,
+  ordinal,
+  periodLabel,
+  rankLabel,
+} from "@/lib/metrics";
 import PercentileStrip from "@/components/PercentileStrip";
 import TrendChart from "@/components/TrendChart";
 
@@ -28,13 +39,14 @@ export default function IndicatorRow({
         {meta?.note && <p className="mt-0.5 text-sm text-ink-muted">{meta.note}</p>}
         <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="text-[1.65rem] font-semibold leading-none tracking-tight text-ink">
-            {formatValue(series.latest_value, unit)}
+            {formatMetric(key, series.latest_value, unit)}
           </span>
           <span className="tabular text-xs text-ink-faint">{periodLabel(key, series.latest_period)}</span>
           {series.provenance === "simulated" && (
             <span className="bg-flag-soft px-1.5 py-0.5 text-[11px] font-medium text-flag">Demo data</span>
           )}
         </div>
+        {cappedSide(key, series.latest_value) && <p className="mt-1.5 text-xs text-ink-faint">{CAP_NOTE}</p>}
         {change && (
           <p className="mt-1.5 text-sm">
             <span className={`tabular font-medium ${TONE_CLASS[change.tone]}`}>{change.text}</span>{" "}
@@ -47,7 +59,7 @@ export default function IndicatorRow({
         {context ? (
           <>
             <p className="mb-2 text-sm text-ink">
-              <span className="font-semibold">{ordinal(context.rank)}</span>
+              <span className="font-semibold">{rankLabel(context.rank, context.ties)}</span>
               <span className="text-ink-muted">
                 {" "}
                 of {context.count.toLocaleString()} {peers}
@@ -61,7 +73,7 @@ export default function IndicatorRow({
                 </span>
               )}
             </p>
-            <PercentileStrip context={context} unit={unit} townName={townName} />
+            <PercentileStrip context={context} metricKey={key} unit={unit} townName={townName} />
             <Link
               href={`/rankings?metric=${key}`}
               className="mt-1.5 inline-block text-xs text-accent hover:underline hover:underline-offset-4"
@@ -75,7 +87,7 @@ export default function IndicatorRow({
       </div>
 
       <div>
-        <TrendChart history={series.history} unit={unit} annual={isAnnual(key)} />
+        <TrendChart history={series.history} metricKey={key} unit={unit} annual={isAnnual(key)} />
         {series.source_url && (
           <a href={series.source_url} className="mt-1 inline-block text-xs text-ink-faint hover:text-accent">
             Source: {series.source ?? "data release"}

@@ -6,11 +6,16 @@ Turns stored observations into comparable series.
                      was measured from.
   headline_changes   the largest three-year moves across a town's series.
 
+Census medians outside the ACS table range are published as a capped code
+(see census_caps). A change from or to one is unknown, so none is computed.
+
 CivicLens used to fold six of these series into a 0-100 composite. The
 composite hid which indicator moved and rested on weights that were a
 judgement rather than a finding, so the site now shows the series
 themselves with their reporting periods.
 """
+
+from .census_caps import capped
 
 
 def _pct_change(old: float, new: float) -> float | None:
@@ -27,7 +32,7 @@ def build_series(
 ) -> dict:
     """Build one metric's series. `rows` is (period, value) pairs, any order."""
     rows = sorted(rows, key=lambda r: r[0])
-    history = [{"period": p, "value": v} for p, v in rows]
+    history = [{"period": p, "value": v, "capped": capped(metric_key, v)} for p, v in rows]
     latest_period, latest_value = rows[-1]
 
     by_period = {p: v for p, v in rows}
@@ -45,17 +50,17 @@ def build_series(
         rather than the requested one.
         """
         target = latest_period - years
-        if target in by_period:
-            return _pct_change(by_period[target], latest_value), target
-
         # Nearest observation at or before the target year. Going earlier
         # rather than later keeps the window at least as long as requested,
         # so a 3-year change is never secretly a 2-year change.
         candidates = [p for p in by_period if p <= target]
         if not candidates:
             return None, None
-        baseline_period = max(candidates)
-        return _pct_change(by_period[baseline_period], latest_value), baseline_period
+        baseline_period = target if target in by_period else max(candidates)
+        baseline = by_period[baseline_period]
+        if capped(metric_key, baseline) or capped(metric_key, latest_value):
+            return None, baseline_period
+        return _pct_change(baseline, latest_value), baseline_period
 
     change_1y, baseline_1y = change_over(1)
     change_3y, baseline_3y = change_over(3)
@@ -68,6 +73,7 @@ def build_series(
         "unit": unit,
         "latest_value": latest_value,
         "latest_period": latest_period,
+        "latest_capped": capped(metric_key, latest_value),
         "change_1y_pct": change_1y,
         "change_3y_pct": change_3y,
         "change_5y_pct": change_5y,

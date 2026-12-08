@@ -146,7 +146,8 @@ def _answer_lookup(db: Session, question: str, places, metric_keys, year: int | 
             latest.source,
         )
         sentence = (
-            f"{latest.label} in {place.name} was {_fmt(latest.value, latest.unit)} " f"in {latest.period}"
+            f"{latest.label} in {place.name} was {_fmt(latest.value, latest.unit, key)} "
+            f"in {latest.period}"
         )
         change = series.get("change_3y_pct")
         if change is not None:
@@ -225,7 +226,9 @@ def _answer_compare(db: Session, question: str, places, metric_keys, year: int |
     lines, citations, provenances = [], [], set()
     for place in places:
         observations = [history[place.fips, key][periods[key]] for key in comparable]
-        parts = [f"{row.label}: {_fmt(row.value, row.unit)} ({row.period})" for row in observations]
+        parts = [
+            f"{row.label}: {_fmt(row.value, row.unit, row.metric_key)} ({row.period})" for row in observations
+        ]
         lines.append(f"{place.name}: " + ", ".join(parts) + ".")
         row_provenances = {row.provenance or "simulated" for row in observations}
         provenances.update(row_provenances)

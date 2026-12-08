@@ -1,5 +1,5 @@
 from pydantic import BaseModel, ConfigDict
-from typing import Optional
+from typing import Literal, Optional
 
 
 class LocationOut(BaseModel):
@@ -15,9 +15,15 @@ class LocationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+# "above" when a Census median is published as its top code ($3,501 for
+# "$3,500 or more"), "below" for its bottom code. See app/census_caps.py.
+Capped = Optional[Literal["above", "below"]]
+
+
 class MetricPoint(BaseModel):
     period: int
     value: float
+    capped: Capped = None
 
 
 class MetricSeries(BaseModel):
@@ -27,6 +33,7 @@ class MetricSeries(BaseModel):
     unit: Optional[str] = None
     latest_value: float
     latest_period: int
+    latest_capped: Capped = None
     change_1y_pct: Optional[float] = None
     change_3y_pct: Optional[float] = None
     change_5y_pct: Optional[float] = None
@@ -68,12 +75,14 @@ class MetricContext(BaseModel):
     measure: str  # "value" | "per_1000"
     value: float  # the compared value: per 1,000 residents when measure is per_1000
     rank: int  # 1 is the highest
+    ties: int = 1  # towns (or counties) sharing this value, this one included
     count: int
     percentile: Optional[int] = None  # share of the others with a lower value
     state: Distribution
     county_median: Optional[float] = None
     county_rank: Optional[int] = None
     county_count: Optional[int] = None
+    capped: Capped = None
 
 
 class MetricInfo(BaseModel):
@@ -94,6 +103,7 @@ class RankingRow(BaseModel):
     value: float
     compared_value: float
     rank: int
+    capped: Capped = None
     provenance: str
 
 
@@ -114,8 +124,10 @@ class AreaReport(BaseModel):
 class ComparisonValue(BaseModel):
     value: float
     period: int
+    capped: Capped = None
     baseline_value: Optional[float] = None
     baseline_period: Optional[int] = None
+    baseline_capped: Capped = None
     source: Optional[str] = None
     source_url: Optional[str] = None
     per_thousand_residents: Optional[float] = None

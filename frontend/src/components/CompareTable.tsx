@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { CompareResponse } from "@/lib/api";
 import { formatPct, formatValue } from "@/lib/format";
-import { CATEGORY_LABELS, CATEGORY_ORDER, METRICS, metricLabel, periodLabel } from "@/lib/metrics";
+import { CATEGORY_LABELS, CATEGORY_ORDER, METRICS, cappedSide, formatMetric, metricLabel, periodLabel } from "@/lib/metrics";
 
 function changeText(unit: string, value: number, baseline: number) {
   if (unit === "%") {
@@ -59,7 +59,7 @@ export default function CompareTable({ data }: { data: CompareResponse }) {
                     const value = values[i];
                     return (
                       <td key={row.location.fips} className="px-5 py-3.5 align-top">
-                        <span className="tabular font-semibold text-ink">{formatValue(value, unit)}</span>
+                        <span className="tabular font-semibold text-ink">{formatMetric(key, value, unit)}</span>
                         {value != null && max > 0 && (
                           <span aria-hidden="true" className="mt-1.5 block h-1 w-full max-w-[9rem] rounded-full bg-paper">
                             <span
@@ -71,7 +71,10 @@ export default function CompareTable({ data }: { data: CompareResponse }) {
                         {detail && (
                           <span className="tabular mt-1.5 block text-xs text-ink-faint">
                             {periodLabel(key, detail.period)}
-                            {detail.baseline_value != null && detail.baseline_period != null && (
+                            {detail.baseline_value != null &&
+                              detail.baseline_period != null &&
+                              !cappedSide(key, detail.value) &&
+                              !cappedSide(key, detail.baseline_value) && (
                               <>
                                 {" · "}
                                 <span className="text-ink-muted">{changeText(unit, detail.value, detail.baseline_value)}</span>{" "}
