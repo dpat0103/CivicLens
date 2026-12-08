@@ -6,6 +6,7 @@ from app.models import Location, Metric
 from ingestion.fetch_census import _computed_renter_count, _ratio, upsert
 from ingestion.fetch_nj_housing import municipal_values
 from ingestion.release_data import copy_release, release_errors, release_warnings
+from tests.fixture_data import populate
 
 
 def test_rent_burden_excludes_households_without_a_computed_share():
@@ -125,3 +126,25 @@ def test_copy_release_preserves_ids_and_refuses_existing_data(db, empty_db):
     with pytest.raises(ValueError, match="already contains"):
         copy_release(db.bind, empty_db.bind)
     assert empty_db.query(Location).count() == 15
+
+
+def test_release_rejects_a_missing_middle_acs_vintage(empty_db):
+    populate(empty_db)
+    before = release_errors(empty_db, 2019, 2023, 2023)
+    assert not [e for e in before if "median_rent" in e or "population" in e]
+
+    empty_db.query(Metric).filter(
+        Metric.metric_key.in_(["median_rent", "population"]), Metric.period == 2021
+    ).delete()
+    empty_db.commit()
+    errors = release_errors(empty_db, 2019, 2023, 2023)
+    assert "ACS median_rent is missing or incomplete for 2021 (0 towns)." in errors
+    assert "15 missing required ACS population observations." in errors
+
+
+def test_release_tolerates_census_suppression_in_a_few_towns(empty_db):
+    populate(empty_db)
+    town = empty_db.query(Location).first()
+    empty_db.query(Metric).filter(Metric.location_id == town.id, Metric.metric_key == "median_rent").delete()
+    empty_db.commit()
+    assert not [e for e in release_errors(empty_db, 2019, 2023, 2023) if "median_rent" in e]

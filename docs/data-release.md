@@ -17,9 +17,11 @@ with explicit zeros in the breakdown is a reported 0. The 2023 certificate
 workbook is excluded because its reporting-year labels conflict.
 
 The release check rejects demo observations and inconsistent county labor
-series. It checks the required first and latest population vintages and
-latest labor coverage. A failed build removes the new staging file. A passing
-build indexes the same observations for Ask.
+series. It requires population for every town in every ACS vintage, at least
+90% town coverage for each other ACS indicator in each vintage, and the latest
+labor figures. The build stops if any ACS vintage cannot be fetched. A failed
+build removes the new staging file. A passing build indexes the same
+observations for Ask.
 
 The check also lists construction counts that fall to 0 after 100 or more
 units the year before. These do not fail the release, since one large project
