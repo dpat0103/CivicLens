@@ -13,7 +13,8 @@ const inter = Inter({
 
 const sourceSerif = Source_Serif_4({
   subsets: ["latin"],
-  weight: ["400", "600"],
+  weight: "variable",
+  style: ["normal", "italic"],
   variable: "--font-source-serif",
   display: "swap",
 });

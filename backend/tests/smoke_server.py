@@ -12,6 +12,9 @@ from tests.fixture_data import populate  # noqa: E402
 from app.database import get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Location, Metric  # noqa: E402
+from app.rag.corpus import build_corpus  # noqa: E402
+from app.rag.embeddings import HashingEmbedder  # noqa: E402
+from app.rag.store import index_corpus  # noqa: E402
 
 
 def main():
@@ -45,6 +48,7 @@ def main():
                 Metric.period == 2023,
             ).update({"value": 250001})
         db.commit()
+        index_corpus(db, build_corpus(db), HashingEmbedder())
         app.dependency_overrides[get_db] = lambda: db
 
         # Every request shares this one session and its single SQLite

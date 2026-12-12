@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Container, PageHeader, TextLink } from "@/components/ui";
+import { Container, PageIntro, TextLink } from "@/components/ui";
 
 export const metadata: Metadata = {
   title: "Methodology",
@@ -49,7 +49,7 @@ const NOTES = [
   {
     id: "taxes-construction",
     title: "Property taxes and new housing",
-    body: "The tax figure is the average annual residential bill before credits and deductions. Authorized units are covered by building permits; certified units were cleared for occupancy. A missing year means the town did not report, not that nothing was built.",
+    body: "The tax figure is the average annual residential bill before credits and deductions. Authorized units are covered by building permits. Certified units were cleared for occupancy. A missing year means the town did not report, not that nothing was built.",
     link: { label: "NJ construction reporter", href: "https://www.nj.gov/dca/codes/reporter/" },
   },
   {
@@ -68,41 +68,31 @@ const NOTES = [
 export default function MethodologyPage() {
   return (
     <main>
-      <PageHeader
-        eyebrow="Methodology"
-        title="Where the numbers come from"
-        dek="Three public sources, matched to Census municipality codes for all 564 New Jersey towns."
-      />
-
-      <Container className="py-12">
-        <div className="overflow-x-auto border border-rule bg-surface">
-          <table className="w-full min-w-[720px] border-collapse text-sm">
-            <caption className="sr-only">Data sources</caption>
-            <thead>
-              <tr className="border-b border-rule-strong text-left">
-                {["Source", "Covers", "Geography", "Period"].map((h) => (
-                  <th key={h} scope="col" className="eyebrow px-5 py-3 font-semibold">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {SOURCES.map((s) => (
-                <tr key={s.source} className="border-b border-rule align-top last:border-0">
-                  <th scope="row" className="px-5 py-4 text-left font-normal">
-                    <a href={s.href} className="font-medium text-ink hover:text-accent">
-                      {s.source}
-                    </a>
-                    <span className="block text-ink-muted">{s.publisher}</span>
-                  </th>
-                  <td className="px-5 py-4 text-ink-muted">{s.covers}</td>
-                  <td className="px-5 py-4 text-ink">{s.geography}</td>
-                  <td className="px-5 py-4 text-ink">{s.period}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <Container>
+        <PageIntro kicker="Methodology" title="Where the numbers come from">
+          Three public sources, matched to Census municipality codes for all 564 New Jersey towns.
+        </PageIntro>
+        <div className="grid gap-5 lg:grid-cols-3">
+          {SOURCES.map((s, i) => (
+            <article key={s.source} className="flex flex-col overflow-hidden rounded-2xl border border-rule bg-surface">
+              <div className={`h-2 ${["bg-series-1", "bg-series-3", "bg-series-2"][i]}`} />
+              <div className="flex flex-1 flex-col p-6">
+                <p className="eyebrow">{s.publisher}</p>
+                <h2 className="serif mt-3 text-2xl leading-tight font-semibold">
+                  <a href={s.href} className="hover:text-accent hover:underline">{s.source} ↗</a>
+                </h2>
+                <p className="mt-3 mb-6 flex-1 leading-relaxed text-ink-muted">{s.covers}</p>
+                <dl className="grid gap-2 border-t border-rule pt-4 text-sm">
+                  {[["Geography", s.geography], ["Period", s.period]].map(([label, value]) => (
+                    <div key={label} className="flex justify-between gap-4">
+                      <dt className="text-ink-faint">{label}</dt>
+                      <dd className="text-right font-medium">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            </article>
+          ))}
         </div>
 
         <div className="mt-14 grid gap-12 lg:grid-cols-[13rem_1fr]">
@@ -121,10 +111,10 @@ export default function MethodologyPage() {
             </div>
           </nav>
 
-          <div className="max-w-[68ch] divide-y divide-rule">
+          <div className="max-w-[74ch] divide-y divide-rule">
             {NOTES.map((n) => (
               <section key={n.id} id={n.id} className="scroll-mt-24 py-7 first:pt-0">
-                <h2 className="serif text-xl font-semibold text-ink">{n.title}</h2>
+                <h2 className="serif text-2xl font-semibold text-ink">{n.title}</h2>
                 <p className="mt-2 leading-relaxed text-ink-muted">{n.body}</p>
                 {n.link && (
                   <p className="mt-3 text-sm">

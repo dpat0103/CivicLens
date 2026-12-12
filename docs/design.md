@@ -1,6 +1,6 @@
 # Design
 
-How CivicLens looks and why. Tracked in #36.
+The visual theme is a Garden State atlas. The home page pairs an illustrated landscape with town search. The warm paper background, evergreen headings and orange rules carry through to the report, directory, rankings, comparison, Ask and methodology pages.
 
 ## Who it is for
 
@@ -29,7 +29,7 @@ Primary navigation, in order of how often people need it:
 
 | Tab | Purpose |
 |---|---|
-| Towns | Find a town. Search, county filter, A–Z list. |
+| Towns | Find a town. Search, interactive county map, county filter and A–Z town cards. |
 | Rankings | Every town sorted by one indicator, filterable by county, downloadable. |
 | Compare | Two to six towns side by side on matched periods. |
 | Ask | Questions in plain language, answered from the data. |
@@ -54,17 +54,17 @@ Tokens live in `frontend/src/app/globals.css`. Charts read the same CSS variable
 | `rule`, `rule-strong` | Hairlines, table borders, chart gridlines |
 | `accent` | Links, focus, the highlighted town in a distribution |
 | `favourable`, `unfavourable` | Direction of change, teal and rose rather than green and red so they separate under the common colour-vision deficiencies. Always paired with a sign. |
-| `seq-1` to `seq-5` | One-hue blue ramp for distributions and the future map |
+| `seq-1` to `seq-5` | Teal through gold to orange for increasing values in a distribution |
 | `flag` | Demonstration data and reporting gaps |
 
-Grey carries context: other towns in a distribution, missing periods, gridlines.
+The distribution palette shows magnitude. It makes no judgment about whether a higher figure is desirable. Filtering preserves the statewide scale. Compare uses separate colours for each town, paired with visible names.
 
 ## Charts
 
 - **Trend:** line, 2px, no curve smoothing. Smoothing draws values between survey periods that were never measured. Label the last value; the tooltip carries the rest.
-- **Position in the state:** a distribution strip. All towns as a light histogram, this town as an accent marker, the state median as a tick.
-- **Rankings:** table with an inline bar per row, plus a histogram above it.
-- **Comparison:** table first. Charts only where the table is hard to scan.
+- **Position in the state:** a percentile strip with the middle half shaded gold, the town as an accent marker and the state median as a tick.
+- **Rankings:** table with an inline bar per row, plus a histogram above it. Keep Census limits in the table and exclude them from the histogram and bar scale.
+- **Comparison:** table with inline bars for matched periods. Omit bars if any selected value is missing or capped.
 - No dual axes, no pies, no number on every point. Every chart has a text or table equivalent.
 
 ## Copy
@@ -73,3 +73,9 @@ Grey carries context: other towns in a distribution, missing periods, gridlines.
 - One short intro per page, at most.
 - "Town" in the interface. "Municipality" only where the legal unit matters, as on the Methodology page.
 - Code comments explain constraints a reader could not infer (overlapping ACS windows, cold starts, countywide BLS values), not taste.
+
+## Artwork and geography
+
+The home illustration in `frontend/public/garden-state.webp` is an original AI-generated travel print. The landscape is an imagined scene. The county map uses [US Atlas 3.0.1](https://github.com/topojson/us-atlas) from Census Bureau cartographic boundaries. It is a navigation aid.
+
+To recreate `frontend/src/lib/counties.json`, take the county geometries with a FIPS prefix of 34 from `counties-10m.json`, decode the TopoJSON rings and project the longitude and latitude to rounded SVG coordinates with `x = (longitude + 75.6) * 380` and `y = (41.4 - latitude) * 500`. The county name links the outline to the county selector. Town links always use the FIPS code from the API.
