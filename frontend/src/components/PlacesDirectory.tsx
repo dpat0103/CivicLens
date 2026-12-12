@@ -1,9 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { listLocations, type Location } from "@/lib/api";
-import { Callout, Container, PageHeader, inputClass } from "@/components/ui";
+import { Callout, Container, PageIntro, inputClass } from "@/components/ui";
+
+import { Icon } from "@/components/Icon";
+import outlines from "@/lib/counties.json";
+
+// Census county boundaries via US Atlas. See docs/design.md for the projection.
+const countyNames = Object.keys(outlines).sort();
+const colors = ["#20816f", "#c86337", "#4973a0", "#927243", "#8d5e86", "#457968"];
+function countyColor(name: string) {
+  return colors[countyNames.indexOf(name) % colors.length] ?? "var(--ink-muted)";
+}
 
 /**
  * The A–Z town list. `initialLocations` comes from the server render; it is
@@ -15,6 +25,8 @@ export default function PlacesDirectory({ initialLocations }: { initialLocations
   const [loading, setLoading] = useState(initialLocations === null);
   const [error, setError] = useState<string | null>(null);
   const [county, setCounty] = useState("All");
+  const [showMap, setShowMap] = useState(false);
+  const [hovered, setHovered] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
   useEffect(() => {
@@ -23,7 +35,7 @@ export default function PlacesDirectory({ initialLocations }: { initialLocations
       .then(setLocations)
       .catch(() =>
         setError(
-          "The town list didn’t load. The data server may be waking up; try again in a minute.",
+          "The town list didn’t load. The data server may be waking up. Try again in a minute.",
         ),
       )
       .finally(() => setLoading(false));
@@ -56,106 +68,130 @@ export default function PlacesDirectory({ initialLocations }: { initialLocations
     return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [visible]);
 
+  const start = useRef<HTMLDivElement>(null);
+
+  function revealResults() {
+    if (start.current && start.current.getBoundingClientRect().top < 73) {
+      start.current.scrollIntoView({ block: "start" });
+    }
+  }
+
+  function chooseCounty(next: string) {
+    setCounty(next);
+    setShowMap(false);
+    setHovered(null);
+    revealResults();
+  }
+
+  function reset() {
+    chooseCounty("All");
+    setQuery("");
+  }
+
   return (
     <main>
-      <PageHeader
-        eyebrow="Towns"
-        title="New Jersey municipalities"
-        dek="Open a report for any of the state's 564 cities, boroughs, townships, towns and villages."
-      />
-
-      <div className="sticky top-14 z-20 border-b border-rule bg-paper/95 backdrop-blur">
-        <Container className="flex flex-wrap items-end gap-4 py-4">
-          <div className="min-w-[14rem] flex-1">
-            <label htmlFor="place-search" className="eyebrow">
-              Name
-            </label>
-            <input
-              id="place-search"
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter by name"
-              className={`mt-1.5 ${inputClass}`}
-            />
+      <Container>
+        <PageIntro kicker="Town directory" title="Explore New Jersey towns">
+          Find a town by name or choose a county to see its local reports.
+        </PageIntro>
+      </Container>
+      <div ref={start} className="scroll-mt-[73px]" />
+      <div className="sticky top-[73px] z-20 border-y border-rule bg-surface shadow-sm shadow-ink/5">
+        <Container className="flex flex-wrap items-center gap-3 py-3">
+          <div className="relative min-w-[12rem] flex-1 max-sm:basis-full">
+            <Icon name="search" className="absolute top-1/2 left-4 -translate-y-1/2 text-accent" />
+            <input aria-label="Filter by name" type="search" value={query} onChange={(e) => { setQuery(e.target.value); setShowMap(false); revealResults(); }}
+              placeholder="Search towns by name" className={`${inputClass} pl-12`} />
           </div>
-          <div>
-            <label htmlFor="county-filter" className="eyebrow">
-              County
-            </label>
-            <select
-              id="county-filter"
-              value={county}
-              onChange={(e) => setCounty(e.target.value)}
-              className={`mt-1.5 ${inputClass} pr-8`}
-            >
-              {counties.map((c) => (
-                <option key={c} value={c}>
-                  {c === "All" ? "All 21 counties" : `${c} County`}
-                </option>
-              ))}
-            </select>
-          </div>
-          <p className="tabular pb-2.5 text-sm text-ink-faint" aria-live="polite">
+          <select aria-label="County" value={county} onChange={(e) => chooseCounty(e.target.value)}
+            className={`${inputClass} min-w-0 max-w-full sm:w-auto max-sm:flex-1`}>
+            {counties.map((c) => <option key={c} value={c}>{c === "All" ? "All counties" : `${c} County`}</option>)}
+          </select>
+          <button aria-label="County map" aria-controls="county-map" aria-expanded={showMap}
+            onClick={() => { setShowMap(!showMap); revealResults(); }} className="rounded-xl bg-accent-soft p-3 text-accent lg:hidden">
+            <Icon name="map" />
+          </button>
+          <span className="tabular text-sm font-medium text-ink-muted sm:ml-2" aria-live="polite">
             {loading ? "Loading…" : `${visible.length.toLocaleString()} of ${locations.length.toLocaleString()}`}
-          </p>
-        </Container>
-        {grouped.length > 1 && (
-          <Container className="hidden pb-3 md:block">
-            <nav aria-label="Jump to letter" className="flex flex-wrap gap-1 text-xs">
+          </span>
+          {grouped.length > 1 && (
+            <nav aria-label="Jump to letter" className="flex w-full gap-1 overflow-auto pb-1 sm:gap-2">
               {grouped.map(([letter]) => (
-                <a
-                  key={letter}
-                  href={`#letter-${letter}`}
-                  className="flex h-6 w-6 items-center justify-center rounded-sm text-ink-muted hover:bg-surface hover:text-ink"
-                >
+                <a key={letter} href={`#letter-${letter}`}
+                  className="grid size-9 shrink-0 place-items-center rounded-lg bg-paper text-sm font-semibold text-accent hover:bg-accent hover:text-white">
                   {letter}
                 </a>
               ))}
             </nav>
-          </Container>
-        )}
+          )}
+        </Container>
       </div>
 
-      <Container className="py-10">
-        {error && <Callout tone="error">{error}</Callout>}
-
-        {!loading && !error && visible.length === 0 && (
-          <div className="border border-rule bg-surface px-5 py-10 text-center">
-            <p className="text-ink">No town matches that search.</p>
-            <button
-              onClick={() => {
-                setQuery("");
-                setCounty("All");
-              }}
-              className="mt-2 text-sm font-medium text-accent underline underline-offset-4"
-            >
-              Clear filters
-            </button>
+      <Container className="mt-7 grid items-start gap-8 lg:grid-cols-[17rem_minmax(0,1fr)]">
+        <aside id="county-map" className={`rounded-2xl border border-[#cee0d7] bg-[#e8f2ec] p-5 lg:sticky lg:top-[235px] lg:block ${showMap ? "" : "hidden"}`}>
+          <h2 className="serif text-center text-xl font-semibold">Browse by county</h2>
+          <svg viewBox="0 0 670 1260" className="mx-auto my-4 h-[clamp(10rem,42vh,23rem)]" aria-label="New Jersey counties">
+            {countyNames.map((name) => {
+              const d = outlines[name as keyof typeof outlines];
+              const available = counties.includes(name);
+              const selected = county === name;
+              return (
+                <path key={name} d={d} fill={available ? countyColor(name) : "#bdd2c8"} stroke="var(--paper)" strokeWidth={6}
+                  role={available ? "button" : undefined} aria-label={name} aria-pressed={available ? selected : undefined}
+                  tabIndex={available ? 0 : undefined} className={available ? "cursor-pointer transition-opacity" : ""}
+                  opacity={hovered === name || selected ? 1 : county !== "All" || hovered ? 0.35 : 0.86}
+                  onMouseEnter={() => available && setHovered(name)} onMouseLeave={() => setHovered(null)}
+                  onFocus={() => setHovered(name)} onBlur={() => setHovered(null)}
+                  onClick={() => available && chooseCounty(selected ? "All" : name)}
+                  onKeyDown={(event) => {
+                    if (available && (event.key === "Enter" || event.key === " ")) {
+                      event.preventDefault();
+                      chooseCounty(selected ? "All" : name);
+                    }
+                  }} />
+              );
+            })}
+          </svg>
+          <p className="text-center text-sm font-semibold text-accent">
+            {hovered || county !== "All" ? `${hovered ?? county} County` : "All counties"}
+          </p>
+        </aside>
+        <div className="min-w-0">
+          {error && <Callout tone="error">{error}</Callout>}
+          {!loading && !error && !visible.length && (
+            <div className="rounded-2xl border border-rule bg-surface px-5 py-10 text-center">
+              <p>No town matches that search.</p>
+              <button onClick={reset} className="mt-2 font-medium text-accent underline underline-offset-4">Clear filters</button>
+            </div>
+          )}
+          <div className="space-y-9">
+            {grouped.map(([letter, places]) => (
+              <section key={letter} id={`letter-${letter}`} className="scroll-mt-[285px] sm:scroll-mt-[240px]">
+                <h2 className="serif mb-3 flex items-center gap-4 text-3xl font-semibold text-accent after:h-px after:flex-1 after:bg-rule">
+                  {letter}
+                </h2>
+                <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {places.map((loc) => (
+                    <li key={loc.fips}>
+                      <Link href={`/report/${loc.fips}`} prefetch={false}
+                        className="group flex h-full items-center gap-3 rounded-xl border border-rule bg-surface p-4 transition hover:border-accent hover:shadow-sm">
+                        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-current/10" style={{ color: countyColor(loc.county ?? "") }}>
+                          <Icon name="pin" size={21} />
+                        </span>
+                        <span className="min-w-0 flex-1 wrap-anywhere">
+                          <span className="block text-[17px] font-semibold leading-snug group-hover:text-accent">
+                            {loc.name.replace(` (${loc.county} County)`, "")}
+                          </span>
+                          {loc.county && <span className="text-sm text-ink-faint">{loc.county} County</span>}
+                        </span>
+                        <Icon name="arrow" size={17} className="text-ink-faint group-hover:text-accent" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
           </div>
-        )}
-
-        <div className="space-y-10">
-          {grouped.map(([letter, places]) => (
-            <section key={letter} id={`letter-${letter}`} className="scroll-mt-44">
-              <h2 className="serif border-b border-ink pb-1.5 text-lg font-semibold text-ink">{letter}</h2>
-              <ul className="mt-2 grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
-                {places.map((loc) => (
-                  <li key={loc.fips}>
-                    <Link
-                      href={`/report/${loc.fips}`}
-                      className="group flex items-baseline justify-between gap-3 border-b border-rule py-2.5"
-                    >
-                      <span className="text-ink group-hover:text-accent group-hover:underline group-hover:underline-offset-4">
-                        {loc.name}
-                      </span>
-                      <span className="shrink-0 text-xs text-ink-faint">{loc.county}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
         </div>
       </Container>
     </main>

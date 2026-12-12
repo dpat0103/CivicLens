@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import AskPanel from "@/components/AskPanel";
-import { Container, PageHeader } from "@/components/ui";
+import { Container, PageIntro } from "@/components/ui";
 
 export const metadata: Metadata = {
   title: "Ask",
@@ -27,38 +27,27 @@ export default async function AskPage({ searchParams }: PageProps<"/ask">) {
 
   return (
     <main>
-      <PageHeader
-        eyebrow="Ask"
-        title="Ask about a town"
-        dek="Figures are read from the CivicLens database. Questions outside the data get a refusal, not a guess."
-      />
-      <Container className="grid gap-12 py-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <Container>
+        <PageIntro kicker="Ask CivicLens" title="What would you like to know?">
+          Ask about a New Jersey town, compare places or check how a figure was measured.
+        </PageIntro>
         <AskPanel initialQuestion={initialQuestion} />
-
-        <aside className="space-y-8 text-sm">
-          <div>
-            <h2 className="eyebrow">It can answer</h2>
-            <ul className="mt-3 space-y-2 text-ink-muted">
-              {CAN.map((item) => (
-                <li key={item} className="flex gap-2">
-                  <span aria-hidden="true" className="text-favourable">✓</span>
-                  {item}
-                </li>
-              ))}
-            </ul>
+        <details className="mt-8 rounded-2xl border border-rule bg-surface p-5 sm:p-6">
+          <summary className="font-semibold">What can CivicLens answer?</summary>
+          <div className="mt-5 grid gap-6 md:grid-cols-2">
+            {[CAN, CANNOT].map((list, i) => (
+              <div key={i}>
+                <h2 className="eyebrow">{i ? "Outside the data" : "In the data"}</h2>
+                <ul className="mt-3 space-y-2 text-sm text-ink-muted">
+                  {list.map((item) => <li key={item} className="flex gap-2">
+                    <span aria-hidden="true" className={i ? "text-ink-faint" : "text-accent"}>{i ? "–" : "✓"}</span>
+                    {item}
+                  </li>)}
+                </ul>
+              </div>
+            ))}
           </div>
-          <div>
-            <h2 className="eyebrow">Outside the data</h2>
-            <ul className="mt-3 space-y-2 text-ink-muted">
-              {CANNOT.map((item) => (
-                <li key={item} className="flex gap-2">
-                  <span aria-hidden="true" className="text-ink-faint">–</span>
-                  {item}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </aside>
+        </details>
       </Container>
     </main>
   );

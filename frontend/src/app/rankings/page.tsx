@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import RankingsView from "@/components/RankingsView";
-import { Callout, Container, PageHeader } from "@/components/ui";
+import { Callout, Container, PageIntro } from "@/components/ui";
 import { getRankings, listMetrics, type MetricInfo, type Rankings } from "@/lib/api";
 import { metricLabel } from "@/lib/metrics";
 
@@ -30,9 +30,11 @@ export default async function RankingsPage({ searchParams }: PageProps<"/ranking
   } catch {
     return (
       <main>
-        <PageHeader eyebrow="Rankings" title="Statewide rankings" />
-        <Container className="py-12">
-          <Callout tone="error">Rankings didn&rsquo;t load. The data server may be waking up; reload in a minute.</Callout>
+        <Container>
+          <PageIntro kicker="New Jersey" title="Statewide rankings">
+            Compare towns over the same reporting period.
+          </PageIntro>
+          <Callout tone="error">Rankings didn&rsquo;t load. The data server may be waking up. Reload in a minute.</Callout>
         </Container>
       </main>
     );
@@ -40,12 +42,10 @@ export default async function RankingsPage({ searchParams }: PageProps<"/ranking
 
   return (
     <main>
-      <PageHeader
-        eyebrow="Rankings"
-        title="Statewide rankings"
-        dek="Every New Jersey town on one indicator, in a reporting period they share. Filter by county or download the table."
-      />
-      <Container className="py-10">
+      <Container>
+        <PageIntro kicker="New Jersey" title="Statewide rankings">
+          Choose an indicator to see how towns compare over the same reporting period.
+        </PageIntro>
         <RankingsView
           key={rankings.metric.metric_key}
           metrics={metrics}
