@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { listLocations, type Location } from "@/lib/api";
+import type { Location } from "@/lib/api";
+import { townLocations } from "@/lib/town-catalog";
 import { Icon } from "@/components/Icon";
 
 type Props = {
@@ -22,44 +23,20 @@ export default function LocationSearch({
 }: Props) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Location[]>([]);
-  // Loading derives from this instead of a state set inside the effect.
-  const [resultsFor, setResultsFor] = useState("");
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [failed, setFailed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
-  const trimmed = query.trim();
-  const active = trimmed.length >= 2;
-  const loading = active && resultsFor !== trimmed;
-  const listOpen = open && active && !loading;
-
-  useEffect(() => {
-    if (!active) return;
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      listLocations(trimmed)
-        .then((rows) => {
-          if (cancelled) return;
-          setResults(rows.slice(0, 20));
-          setResultsFor(trimmed);
-          setHighlighted(0);
-          setFailed(false);
-        })
-        .catch(() => {
-          if (cancelled) return;
-          setFailed(true);
-          setResults([]);
-          setResultsFor(trimmed);
-        });
-    }, 180);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [active, trimmed]);
+  const normalized = query.trim().toLowerCase();
+  const active = normalized.length >= 2;
+  const listOpen = open && active;
+  const visible = listOpen
+    ? townLocations.filter((town) =>
+      !exclude.includes(town.fips) &&
+      [town.name, town.state, town.fips].some((value) => value?.toLowerCase().includes(normalized)),
+    ).slice(0, 8)
+    : [];
 
   useEffect(() => {
     function onClick(e: MouseEvent) {
@@ -74,9 +51,6 @@ export default function LocationSearch({
       containerRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
     }
   }, [listOpen, highlighted]);
-
-  // Filtered at render: `exclude` is a new array each render, so an effect on it would loop.
-  const visible = results.filter((r) => !exclude.includes(r.fips)).slice(0, 8);
 
   function go(loc: Location) {
     setOpen(false);
@@ -129,7 +103,7 @@ export default function LocationSearch({
         aria-activedescendant={listOpen && visible[highlighted] ? `option-${visible[highlighted].fips}` : undefined}
         aria-autocomplete="list"
         value={query}
-        onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+        onChange={(e) => { setQuery(e.target.value); setHighlighted(0); setOpen(true); }}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
@@ -151,7 +125,6 @@ export default function LocationSearch({
           Type at least two letters to find a town.
         </p>
       )}
-      {loading && open && <p role="status" className="absolute z-30 mt-1 w-full rounded-xl bg-surface px-5 py-3 text-sm shadow-lg">Searching…</p>}
 
       {listOpen && (
         <ul
@@ -161,7 +134,7 @@ export default function LocationSearch({
         >
           {visible.length === 0 && (
             <li className="px-4 py-3 text-sm text-ink-muted">
-              {failed ? "Town search is unavailable. Please try again in a moment." : `No town matches “${query.trim()}”.`}
+              No town matches “{query.trim()}”.
             </li>
           )}
           {visible.map((loc, i) => (

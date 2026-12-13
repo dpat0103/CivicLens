@@ -6,12 +6,12 @@ test("town search never accepts a stale town and distinguishes duplicate names b
   await search.fill("Montclair");
   await expect(page.getByRole("option", { name: /Montclair/ })).toBeVisible();
   await search.fill("Washington Township");
-  await search.press("Enter");
+  await expect(page.getByRole("option", { name: /Montclair/ })).toHaveCount(0);
   await expect(page.getByRole("option", { name: /Morris County/ })).toBeVisible();
-  await search.press("ArrowDown");
+  await search.press("ArrowUp");
   await expect(page.getByRole("option", { name: /Warren County/ })).toHaveAttribute("aria-selected", "true");
   await search.press("Enter");
-  await expect(page).toHaveURL(/report\/3404177240$/);
+  await expect(page).toHaveURL(/report\/3404177300$/);
 });
 
 test("the county map, dropdown and town list stay in sync", async ({ page }) => {
@@ -19,7 +19,7 @@ test("the county map, dropdown and town list stay in sync", async ({ page }) => 
   const essex = page.getByRole("button", { name: "Essex", exact: true });
   await essex.press("Enter");
   await expect(page.getByLabel("County", { exact: true })).toHaveValue("Essex");
-  await expect(page.getByText("3 of 15")).toBeVisible();
+  await expect(page.getByText("22 of 564")).toBeVisible();
   await expect(page.getByRole("link", { name: /Hoboken/ })).toHaveCount(0);
   await page.getByRole("searchbox").fill("Princeton");
   await page.getByRole("button", { name: "Clear filters" }).click();

@@ -20,9 +20,9 @@ export default function SiteHeader() {
   const menuOpen = menuFor === pathname;
 
   useEffect(() => {
-    // Wake the API before a visitor searches or submits a question.
-    fetch(`${API_BASE}/ping`).catch(() => {});
-  }, []);
+    // Ask still uses the live API. The town directory and Compare use the release files.
+    if (pathname === "/ask") fetch(`${API_BASE}/ping`).catch(() => {});
+  }, [pathname]);
 
   const items = NAV.map(({ href, label }) => {
     const active = pathname.startsWith(href) || (href === "/places" && pathname.startsWith("/report/"));

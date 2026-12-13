@@ -49,6 +49,11 @@ def load_series(db: Session, location_ids: list[int]) -> dict[int, dict]:
     return locations
 
 
+def comparison_baseline_years(key: str) -> int:
+    # ACS releases pool five years. Other measures are calendar-year values.
+    return 3 if key in STATE_HOUSING_KEYS or key in {"employment", "unemployment_rate"} else 5
+
+
 def comparison_periods(series: list[dict | None], key: str) -> tuple[int, int | None] | None:
     if not series or any(item is None for item in series):
         return None
@@ -56,8 +61,7 @@ def comparison_periods(series: list[dict | None], key: str) -> tuple[int, int | 
     if not shared:
         return None
     current = max(shared)
-    # ACS releases pool five years. Other measures are calendar-year values.
-    years = 3 if key in STATE_HOUSING_KEYS or key in {"employment", "unemployment_rate"} else 5
+    years = comparison_baseline_years(key)
     baseline = max((period for period in shared if period <= current - years), default=None)
     return current, baseline
 
