@@ -6,68 +6,33 @@ import CompareTable, { townColors } from "@/components/CompareTable";
 import { Icon } from "@/components/Icon";
 import { Callout, Container, PageIntro } from "@/components/ui";
 import {
-  compareLocations,
-  getLocationsByFips,
+  getPublishedComparison,
   type Location,
   type CompareResponse,
   ApiError,
 } from "@/lib/api";
 
-// Past this, a pending request is most likely waiting for the free API host
-// to wake (20–60 seconds), so the page says so.
-const SLOW_MS = 4000;
-
-/**
- * `initialFips` comes from ?fips=…, so a shared link never flashes the empty
- * state. The server passes the towns and comparison when the API answered in
- * time; otherwise the browser restores the link and shows its progress.
- */
 export default function CompareView({
-  initialFips,
   initialSelected,
-  initialData = null,
+  initialData,
+  initialError,
 }: {
-  initialFips: string[];
-  initialSelected?: Location[];
-  initialData?: CompareResponse | null;
+  initialSelected: Location[];
+  initialData: CompareResponse | null;
+  initialError: string | null;
 }) {
-  const [selected, setSelected] = useState<Location[]>(initialSelected ?? []);
-  const [restoreError, setRestoreError] = useState<string | null>(null);
-  const [restoring, setRestoring] = useState(initialFips.length > 0 && !initialSelected);
-  // Which pending operation has been running longer than SLOW_MS.
-  const [slowFor, setSlowFor] = useState<string | null>(null);
+  const [selected, setSelected] = useState(initialSelected);
+  const [restoreError, setRestoreError] = useState(initialError);
   // Tagged with the selection it belongs to; loading and staleness derive from the tag.
   const [outcome, setOutcome] = useState<{
     key: string;
     data: CompareResponse | null;
     error: string | null;
   }>(() =>
-    initialSelected && initialData
+    initialData
       ? { key: initialSelected.map((l) => l.fips).join(","), data: initialData, error: null }
       : { key: "", data: null, error: null },
   );
-
-  const initialKey = initialSelected ? "" : initialFips.join(",");
-  useEffect(() => {
-    if (!initialKey) return;
-    const wanted = initialKey.split(",");
-    let cancelled = false;
-    getLocationsByFips(wanted)
-      .then((found) => {
-        if (cancelled) return;
-        const byFips = new Map(found.map((l) => [l.fips, l]));
-        const restored = wanted.map((f) => byFips.get(f)).filter((l): l is Location => Boolean(l));
-        if (restored.length !== wanted.length) setRestoreError("Some towns in this link could not be found.");
-        setSelected((current) => current.length ? current : restored);
-      })
-      .catch(() => {
-        if (!cancelled) setRestoreError("CivicLens couldn’t load the towns in this link. Reload or search for them below.");
-      })
-      .finally(() => {
-        if (!cancelled) setRestoring(false);
-      });
-    return () => { cancelled = true; };
-  }, [initialKey]);
 
   const selectionKey = selected.map((s) => s.fips).join(",");
   const ready = selected.length >= 2;
@@ -76,36 +41,34 @@ export default function CompareView({
   const data = current ? outcome.data : null;
   const error = current ? outcome.error : null;
 
-  const pending = restoring ? "restore" : loading ? selectionKey : null;
-  useEffect(() => {
-    if (!pending) return;
-    const timer = setTimeout(() => setSlowFor(pending), SLOW_MS);
-    return () => clearTimeout(timer);
-  }, [pending]);
-  const slow = pending !== null && slowFor === pending;
-
   useEffect(() => {
     if (!ready || current) return;
-    let cancelled = false;
-    compareLocations(selectionKey.split(","))
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort("timeout"), 10000);
+    getPublishedComparison(selectionKey.split(","), controller.signal)
       .then((result) => {
-        if (!cancelled) setOutcome({ key: selectionKey, data: result, error: null });
+        if (!controller.signal.aborted) setOutcome({ key: selectionKey, data: result, error: null });
       })
       .catch((e) => {
-        if (cancelled) return;
+        if (controller.signal.reason === "selection changed") return;
         setOutcome({
           key: selectionKey,
           data: null,
-          error:
-            e instanceof ApiError
-              ? e.message
-              : "CivicLens is having trouble loading this comparison. Please try again in a minute.",
+          error: e instanceof ApiError
+            ? e.message
+            : "CivicLens couldn’t load this comparison. Try again.",
         });
-      });
+      })
+      .finally(() => window.clearTimeout(timeout));
     return () => {
-      cancelled = true;
+      window.clearTimeout(timeout);
+      controller.abort("selection changed");
     };
   }, [ready, current, selectionKey]);
+
+  function retry() {
+    setOutcome({ key: "", data: null, error: null });
+  }
 
   function addLocation(loc: Location) {
     if (selected.some((s) => s.fips === loc.fips) || selected.length >= 6) return;
@@ -178,10 +141,7 @@ export default function CompareView({
             </ul>
           )}
 
-          {restoring && selected.length === 0 && (
-            <p className="mt-4 text-ink-muted" role="status">Loading the towns in this link…</p>
-          )}
-          {!restoring && selected.length === 0 && (
+          {selected.length === 0 && (
             <p className="mt-4 text-sm text-ink-muted">
               Add a town to start, or try Montclair and Bloomfield from the home page.
             </p>
@@ -192,18 +152,15 @@ export default function CompareView({
         </section>
 
         {(error || restoreError) && (
-          <Callout tone="error" className="mt-6">{error || restoreError}</Callout>
+          <Callout tone="error" className="mt-6">
+            {error || restoreError}
+            {error && <button type="button" className="ml-2 underline" onClick={retry}>Retry</button>}
+          </Callout>
         )}
         {loading && (
           <p className="mt-6 text-ink-muted" role="status">Loading comparison…</p>
         )}
-        {slow && (
-          <p className="mt-2 max-w-xl text-sm text-ink-faint">
-            The data server sleeps when idle and is waking up. This can take up to a minute.
-          </p>
-        )}
-
-        {!restoring && selected.length === 0 && <Examples />}
+        {selected.length === 0 && <Examples />}
         {data && (
           <section className="mt-8">
             <h2 className="serif text-2xl font-semibold tracking-tight">Town indicators</h2>

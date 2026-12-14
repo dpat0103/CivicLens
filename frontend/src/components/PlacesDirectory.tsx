@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { listLocations, type Location } from "@/lib/api";
-import { Callout, Container, PageIntro, inputClass } from "@/components/ui";
+import type { Location } from "@/lib/api";
+import { Container, PageIntro, inputClass } from "@/components/ui";
 
 import { Icon } from "@/components/Icon";
 import outlines from "@/lib/counties.json";
@@ -15,31 +15,11 @@ function countyColor(name: string) {
   return colors[countyNames.indexOf(name) % colors.length] ?? "var(--ink-muted)";
 }
 
-/**
- * The A–Z town list. `initialLocations` comes from the server render; it is
- * null only when the API was too slow to wait for, and then the browser
- * fetches the list itself.
- */
-export default function PlacesDirectory({ initialLocations }: { initialLocations: Location[] | null }) {
-  const [locations, setLocations] = useState<Location[]>(initialLocations ?? []);
-  const [loading, setLoading] = useState(initialLocations === null);
-  const [error, setError] = useState<string | null>(null);
+export default function PlacesDirectory({ locations }: { locations: Location[] }) {
   const [county, setCounty] = useState("All");
   const [showMap, setShowMap] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-
-  useEffect(() => {
-    if (initialLocations !== null) return;
-    listLocations()
-      .then(setLocations)
-      .catch(() =>
-        setError(
-          "The town list didn’t load. The data server may be waking up. Try again in a minute.",
-        ),
-      )
-      .finally(() => setLoading(false));
-  }, [initialLocations]);
 
   const counties = useMemo(() => {
     const set = new Set(
@@ -112,7 +92,7 @@ export default function PlacesDirectory({ initialLocations }: { initialLocations
             <Icon name="map" />
           </button>
           <span className="tabular text-sm font-medium text-ink-muted sm:ml-2" aria-live="polite">
-            {loading ? "Loading…" : `${visible.length.toLocaleString()} of ${locations.length.toLocaleString()}`}
+            {visible.length.toLocaleString()} of {locations.length.toLocaleString()}
           </span>
           {grouped.length > 1 && (
             <nav aria-label="Jump to letter" className="flex w-full gap-1 overflow-auto pb-1 sm:gap-2">
@@ -157,8 +137,7 @@ export default function PlacesDirectory({ initialLocations }: { initialLocations
           </p>
         </aside>
         <div className="min-w-0">
-          {error && <Callout tone="error">{error}</Callout>}
-          {!loading && !error && !visible.length && (
+          {!visible.length && (
             <div className="rounded-2xl border border-rule bg-surface px-5 py-10 text-center">
               <p>No town matches that search.</p>
               <button onClick={reset} className="mt-2 font-medium text-accent underline underline-offset-4">Clear filters</button>

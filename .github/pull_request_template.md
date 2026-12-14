@@ -12,5 +12,13 @@
 - [ ] Playwright against the fixture API (`npx playwright test`)
 - [ ] Checked by hand:
 
+## User-facing evidence
+
+<!-- Include screenshots where they help verify a visible state. Record browser or network evidence for behavior an image cannot show. -->
+
+## Owner decisions and review
+
+<!-- Record owner decisions, independent checks and agent assistance. List open decisions and verification limits. See docs/engineering-workflow.md. -->
+
 ## Data and deployment
 <!-- Does this need a data release rebuild, new environment variables on Render or Vercel, or a particular merge order? Write "None" if not. -->

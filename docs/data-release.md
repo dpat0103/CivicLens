@@ -47,3 +47,29 @@ retrieval chunks in one database transaction. It stops if the target already
 contains CivicLens data. After the PostgreSQL staging API passes the same
 checks, point Render's `DATABASE_URL` at the new database and check the public
 site. Keep the prior connection available for rollback.
+
+
+## Publish the Vercel town directory and comparison snapshot
+
+From `backend/`, export both assets from the **same validated SQLite release**
+used to stage PostgreSQL:
+
+```sh
+python -m ingestion.export_public_data --input civiclens-staging.db --output-dir ../frontend/src/data
+```
+
+When the source release uses different ACS or BLS year bounds, pass the same
+`--acs-start`, `--acs-end`, and `--bls-end` values used for staging. The
+exporter revalidates the SQLite file using a read-only connection. The two
+generated files carry the same content ID. Keep them together in one commit and
+deploy them with the frontend. They contain public town and comparison fields,
+including the sources and projected values needed to align reporting periods.
+
+In a Vercel preview or the production build with the fixture API stopped,
+search in the town picker and open a shared comparison using the generated
+release. Compare values, reporting periods, caps, missing data and source links
+with the staged API. Town reports, rankings and Ask use the live API.
+
+Coordinate the Vercel deployment and Render database switch so the public
+views use the same release. Restore the prior Vercel deployment and prior Render
+database URL if rolling that release back.
