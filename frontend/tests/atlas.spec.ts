@@ -42,7 +42,7 @@ test("a suggested question returns its answer, source and retrieval details", as
   await page.goto("/ask");
   await page.getByRole("button", { name: /median rent in Montclair/ }).click();
   await expect(page.getByText(/Median Rent in Montclair was \$2,041 in 2023/)).toBeVisible();
-  await expect(page.getByRole("link", { name: /Montclair Median Rent/ })).toHaveAttribute("href", "/report/3401347500");
+  await expect(page.getByRole("link", { name: "Montclair report" })).toHaveAttribute("href", "/report/3401347500");
   await page.getByRole("button", { name: "Show retrieval trace" }).click();
   await expect(page.getByText(/sql:3401347500:median_rent/)).toBeVisible();
 });

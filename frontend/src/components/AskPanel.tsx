@@ -33,8 +33,8 @@ function CitationChip({ citation }: { citation: Citation }) {
       ? "Methodology"
       : "Reference";
 
-  const body = (
-    <>
+  return (
+    <li className="rounded-lg border border-rule bg-surface px-3 py-2 text-sm">
       <span className="font-medium text-ink">{label}</span>
       {metrics && (
         <span className="text-ink-faint">
@@ -48,38 +48,33 @@ function CitationChip({ citation }: { citation: Citation }) {
           Demo data
         </span>
       )}
-    </>
+      {citation.periods.length > 0 && (
+        <span className="ml-2 text-ink-muted">{citation.periods.join(", ")}</span>
+      )}
+      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+        {citation.source_urls.map((href, i) => (
+          <a key={href} href={href} className="text-accent underline underline-offset-2">
+            {citation.source_urls.length === 1 && citation.sources.length === 1
+              ? citation.sources[0]
+              : citation.source_urls.length === 1 ? "Source record" : `Source record ${i + 1}`}
+          </a>
+        ))}
+        {citation.fips && (
+          <Link href={`/report/${citation.fips}`} className="text-accent underline underline-offset-2">
+            {label} report
+          </Link>
+        )}
+      </div>
+    </li>
   );
+}
 
-  if (citation.fips) {
-    return (
-      <Link
-        href={`/report/${citation.fips}`}
-        className="rounded-lg border border-rule bg-surface px-3 py-2 text-sm transition-colors hover:border-accent"
-      >
-        {body}
-      </Link>
-    );
-  }
-
-  const href = citation.source_urls[0];
-  if (href) {
-    return (
-      <a
-        href={href}
-        target="_blank"
-        rel="noreferrer"
-        className="rounded-lg border border-rule bg-surface px-3 py-2 text-sm transition-colors hover:border-accent"
-      >
-        {body}
-      </a>
-    );
-  }
-
+function EvidenceList({ citations, label }: { citations: Citation[]; label: string }) {
+  if (!citations.length) return null;
   return (
-    <span className="rounded-lg border border-rule bg-surface px-3 py-2 text-sm">
-      {body}
-    </span>
+    <ul aria-label={label} className="mt-2 flex flex-wrap gap-2">
+      {citations.map((citation) => <CitationChip key={citation.chunk_id} citation={citation} />)}
+    </ul>
   );
 }
 
@@ -99,6 +94,23 @@ function AnswerText({ result }: { result: AskResponse }) {
   ));
 }
 
+function Findings({ result }: { result: AskResponse }) {
+  const citations = new Map(result.citations.map((citation) => [citation.chunk_id, citation]));
+  return (
+    <ol className="mt-4 divide-y divide-rule">
+      {result.findings?.map((finding, index) => (
+        <li key={`${index}:${finding.text}`} className="py-4 first:pt-0 last:pb-0">
+          <p className="max-w-[68ch] whitespace-pre-line text-lg leading-relaxed">{finding.text}</p>
+          <EvidenceList
+            label={`Sources for finding ${index + 1}`}
+            citations={[...new Set(finding.citation_ids)].flatMap((id) => citations.get(id) ?? [])}
+          />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export default function AskPanel({
   locationName,
   initialQuestion,
@@ -112,6 +124,12 @@ export default function AskPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showTrace, setShowTrace] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const followUpMetric = result?.grounded && result.intent === "lookup" &&
+    result.resolved_places.length === 1 && result.citations.length === 1 &&
+    result.citations[0].metric_keys.length === 1
+    ? metricKeyLabel(result.citations[0].metric_keys[0]).toLowerCase()
+    : null;
 
   const suggestions = locationName
     ? [
@@ -162,6 +180,17 @@ export default function AskPanel({
     }
   }
 
+  function selectClarification(text: string) {
+    setQuestion(text);
+    inputRef.current?.focus();
+    void submit(text);
+  }
+
+  function startYearFollowUp(place: string, metric: string) {
+    setQuestion(`What was the ${metric} in ${place} in `);
+    inputRef.current?.focus();
+  }
+
   // The ref keeps React's development double-mount from asking twice.
   const askedInitial = useRef(false);
   useEffect(() => {
@@ -177,7 +206,7 @@ export default function AskPanel({
     <div>
       <form className="rounded-2xl border border-rule-strong bg-surface p-4 shadow-[0_5px_20px_#14332a0a] focus-within:border-accent sm:p-6"
         onSubmit={(event) => { event.preventDefault(); submit(question); }}>
-        <textarea value={question} onChange={(e) => setQuestion(e.target.value)}
+        <textarea ref={inputRef} value={question} onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
@@ -228,7 +257,25 @@ export default function AskPanel({
           </div>
         )}
 
-        {result && !result.grounded && (
+        {result?.clarification && (
+          <div className="mt-4 rounded-xl border-l-4 border-accent bg-accent-soft px-4 py-3">
+            <p className="font-medium text-ink">{result.clarification.prompt}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {result.clarification.choices.map(({ label, question: clarified }) => (
+                <button
+                  key={clarified}
+                  type="button"
+                  onClick={() => selectClarification(clarified)}
+                  className={buttonClass.secondary}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {result && !result.grounded && !result.clarification && (
           <div className="mt-4 rounded-xl border-l-4 border-flag bg-flag-soft px-4 py-3">
             <p className="text-sm text-ink">{result.answer}</p>
             {result.suggestions?.length > 0 && (
@@ -268,23 +315,36 @@ export default function AskPanel({
               )}
             </div>
 
-            <p className="mt-4 max-w-[68ch] space-y-4 text-lg whitespace-pre-line leading-relaxed text-ink">
-              <AnswerText result={result} />
-            </p>
+            {result.findings?.length ? <Findings result={result} /> : (
+              <>
+                <p className="mt-4 max-w-[68ch] space-y-4 text-lg whitespace-pre-line leading-relaxed text-ink">
+                  <AnswerText result={result} />
+                </p>
+                <p className="mt-5 border-l-2 border-series-1 pl-3 text-sm leading-relaxed text-ink-muted">
+                  {answerExplanation(result)}
+                </p>
+                <EvidenceList citations={result.citations} label="Sources" />
+              </>
+            )}
+            {!!result.findings?.length && result.numeric_check === "failed_fallback" && (
+              <p className="mt-5 border-l-2 border-series-1 pl-3 text-sm leading-relaxed text-ink-muted">
+                The generated explanation could not be verified. The available source evidence is shown above.
+              </p>
+            )}
+            {!!result.findings?.length && result.retrieval.fallback_reason === "provider_unavailable" && (
+              <p className="mt-5 border-l-2 border-series-1 pl-3 text-sm leading-relaxed text-ink-muted">
+                Showing verified source findings while the explanation service is unavailable.
+              </p>
+            )}
 
-            <p className="mt-5 border-l-2 border-series-1 pl-3 text-sm leading-relaxed text-ink-muted">
-              {answerExplanation(result)}
-            </p>
-
-            {result.citations.length > 0 && (
-              <div className="mt-4 border-t border-rule pt-3">
-                <div className="eyebrow">Sources</div>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {result.citations.map((c) => (
-                    <CitationChip key={c.chunk_id} citation={c} />
-                  ))}
-                </div>
-              </div>
+            {followUpMetric && (
+              <button
+                type="button"
+                onClick={() => startYearFollowUp(result.resolved_places[0].name, followUpMetric)}
+                className={`mt-5 mr-4 ${buttonClass.secondary}`}
+              >
+                Ask about another year
+              </button>
             )}
 
             <button
@@ -300,7 +360,11 @@ export default function AskPanel({
                 <div>
                   Retrieval:{" "}
                   {result.retrieval.used
-                    ? `${result.retrieval.chunks.length} chunks, top score ${result.retrieval.top_score}`
+                    ? [
+                      `${result.retrieval.chunks.length} chunks`,
+                      result.retrieval.ranking,
+                      result.retrieval.top_score == null ? null : `top score ${result.retrieval.top_score}`,
+                    ].filter(Boolean).join(", ")
                     : "not used, answered by direct query"}
                 </div>
                 {result.retrieval.generator && (

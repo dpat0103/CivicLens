@@ -26,6 +26,7 @@ official sources and are noted where a change needs one.
   API wakes. `GET /locations?fips=` restores a link in one small request (#27).
 
 ### Changed
+- Ask presents sources beside findings and supports county clarification and editable reporting-year follow-ups (#68).
 - Ask can fall back to lexical retrieval when a hosted embedding provider or its index is unavailable (#21).
 - Ask links findings to verified records and serves straightforward lookups when the retrieval index is unavailable (#67).
 - Ask filters evidence by topic and geography before ranking and flags gaps in causal evidence (#66).

@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 const CAN = [
   "A figure for a town, such as median rent or the average tax bill",
   "A comparison of two or more towns",
-  "A figure for a specific reporting year",
+  "A figure for a specific year or a change over time",
   "How a source or reporting period works",
 ];
 
