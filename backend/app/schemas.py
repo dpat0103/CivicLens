@@ -180,6 +180,21 @@ class AskRequest(BaseModel):
     ]
 
 
+class AskFinding(BaseModel):
+    text: str
+    citation_ids: list[str]
+
+
+class AskClarificationChoice(BaseModel):
+    label: str
+    question: str
+
+
+class AskClarification(BaseModel):
+    prompt: str
+    choices: list[AskClarificationChoice]
+
+
 class AskResponse(BaseModel):
     question: str
     intent: str
@@ -197,6 +212,8 @@ class AskResponse(BaseModel):
     # the retrieved records, "failed_fallback" when the model introduced one
     # that did not and the extractive answer was shown instead.
     numeric_check: str = "not_applicable"
+    findings: list[AskFinding] = []
+    clarification: AskClarification | None = None
 
 
 class CorpusStats(BaseModel):

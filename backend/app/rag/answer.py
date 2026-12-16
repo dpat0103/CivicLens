@@ -22,14 +22,15 @@ from collections import defaultdict
 from sqlalchemy.orm import Session
 
 from .. import models
-from ..series import build_series
+from ..census_caps import capped
+from ..observations import comparison_baseline_years
 from . import store
 from .corpus import _fmt
 from .embeddings import get_embedder
 from .llm import SYSTEM_PROMPT, ExtractiveLLM, get_llm
 from .numeric_check import ungrounded_numbers
-from .query_router import Intent, asks_for_reason, route
-from .resolver import resolve_places, strip_places
+from .query_router import Intent, ReportingWindow, asks_for_reason, reporting_window, route
+from .resolver import resolve_question_places, strip_places
 
 # Below this cosine score the retrieved context is treated as irrelevant and
 # the endpoint refuses rather than generating. Tuned against the eval set in
@@ -127,34 +128,57 @@ def _provenance_note(provenances: set[str]) -> str:
     return ""
 
 
-def _answer_lookup(db: Session, question: str, places, metric_keys, year: int | None) -> dict:
+def _lookup_rows(rows: list[models.Metric], key: str, window: ReportingWindow) -> list[models.Metric]:
+    if not rows:
+        return []
+    history = {row.period: row for row in rows}
+    latest = history.get(window.end) if window.end is not None else rows[-1]
+    if latest is None:
+        return []
+    if not window.change:
+        return [latest]
+    if window.start is None:
+        target = latest.period - comparison_baseline_years(key)
+        baseline = next((row for row in reversed(rows) if row.period <= target), None)
+    else:
+        baseline = history.get(window.start)
+    return [baseline, latest] if baseline is not None and baseline.period < latest.period else []
+
+
+def _trend_text(old: models.Metric, new: models.Metric, place_name: str) -> str:
+    value_before = _fmt(old.value, old.unit, old.metric_key)
+    value_after = _fmt(new.value, new.unit, new.metric_key)
+    summary = (
+        f"{new.label} in {place_name} was {value_before} in {old.period} and {value_after} in {new.period}."
+    )
+    if comparison_baseline_years(new.metric_key) == 5 and new.period - old.period < 5:
+        return f"{summary} These ACS estimates overlap, so a change is not reported."
+    if capped(old.metric_key, old.value) or capped(new.metric_key, new.value) or old.unit != new.unit:
+        return f"{summary} The figures do not support an exact change."
+    delta = new.value - old.value
+    if new.unit == "%":
+        return f"{summary} The change was {delta:+.1f} percentage points."
+    if not old.value:
+        return f"{summary} A percentage change from zero is undefined."
+    return f"{summary} The change was {delta / abs(old.value):+.1%}."
+
+
+def _answer_lookup(db: Session, question: str, places, metric_keys, window: ReportingWindow) -> dict:
     """No model touches this path. Values come from SQL and formatting only."""
     place = places[0]
     sentences, citations, provenances = [], [], set()
 
     series_by_key = _metric_rows(db, place.fips, metric_keys)
     for key in metric_keys:
-        rows = series_by_key.get(key, [])
-        if year is not None:
-            rows = [row for row in rows if row.period == year]
+        rows = _lookup_rows(series_by_key.get(key, []), key, window)
         if not rows:
             continue
         latest = rows[-1]
-        series = build_series(
-            [(r.period, r.value) for r in rows],
-            latest.category,
-            key,
-            latest.label,
-            latest.unit,
-            latest.source,
-        )
-        sentence = (
-            f"{latest.label} in {place.name} was {_fmt(latest.value, latest.unit, key)} in {latest.period}"
-        )
-        change = series.get("change_3y_pct")
-        if change is not None:
-            sentence += f", a change of {change:+.1f}% since {series['baseline_3y_period']}"
-        sentences.append(sentence + ".")
+        if window.change:
+            sentences.append(_trend_text(rows[0], latest, place.name))
+        else:
+            value = _fmt(latest.value, latest.unit, key)
+            sentences.append(f"{latest.label} in {place.name} was {value} in {latest.period}.")
 
         for r in rows:
             provenances.add(r.provenance or "measured")
@@ -177,7 +201,12 @@ def _answer_lookup(db: Session, question: str, places, metric_keys, year: int | 
     if not sentences:
         return _refusal(
             question,
-            f"No data held for that indicator in {place.name}" + (f" for {year}." if year else "."),
+            (
+                f"The requested reporting window for {place.name} lacks the observations needed to show a trend."
+                if window.change
+                else f"No data held for that indicator in {place.name}"
+                + (f" for {window.end}." if window.end else ".")
+            ),
             db,
             suggestions=[
                 f"What is the population of {place.name}?",
@@ -185,11 +214,26 @@ def _answer_lookup(db: Session, question: str, places, metric_keys, year: int | 
             ],
         )
 
-    answer = " ".join(sentences) + _provenance_note(provenances)
+    findings = [
+        {"text": sentence, "citation_ids": [citation["chunk_id"]]}
+        for sentence, citation in zip(sentences, citations, strict=True)
+    ]
+    if len(citations) < len(metric_keys):
+        findings.append(
+            {
+                "text": "Some requested indicators have no observations for the requested reporting window.",
+                "citation_ids": [],
+            }
+        )
+    note = _provenance_note(provenances).strip()
+    if note:
+        findings.append({"text": note, "citation_ids": [citation["chunk_id"] for citation in citations]})
+    answer = " ".join(finding["text"] for finding in findings)
     return {
         "question": question,
         "intent": Intent.LOOKUP.value,
         "answer": answer,
+        "findings": findings,
         "grounded": True,
         "citations": citations,
         "resolved_places": [{"fips": place.fips, "name": place.name}],
@@ -199,7 +243,56 @@ def _answer_lookup(db: Session, question: str, places, metric_keys, year: int | 
     }
 
 
-def _answer_compare(db: Session, question: str, places, metric_keys, year: int | None) -> dict:
+def _compare_periods(shared: set[int], key: str, window: ReportingWindow) -> list[int]:
+    end = window.end if window.end is not None else max(shared, default=None)
+    if end not in shared:
+        return []
+    if not window.change:
+        return [end]
+    start = window.start
+    if start is None:
+        bound = end - comparison_baseline_years(key)
+        start = max((period for period in shared if period <= bound), default=None)
+    return [start, end] if start in shared and start < end else []
+
+
+def _comparison_conclusion(question: str, places, rows: list[models.Metric]) -> str | None:
+    if len(places) != 2 or not re.search(r"\b(?:which|how much|difference|gap)\b", question.lower()):
+        return None
+    left, right = rows
+    if left.unit != right.unit or any(capped(row.metric_key, row.value) for row in rows):
+        return f"The {left.label.lower()} figures do not support an exact difference."
+    if left.value == right.value:
+        return f"Both places had the same {left.label.lower()} in {left.period}."
+    want_lower = bool(re.search(r"\b(?:lower|less|cheaper|fewer|smaller|shorter)\b", question.lower()))
+    winner_index = int((right.value < left.value) if want_lower else (right.value > left.value))
+    other_index = 1 - winner_index
+    description = "lower" if want_lower else "higher"
+    gap = abs(left.value - right.value)
+    distance = f"{gap:.1f} percentage points" if left.unit == "%" else _fmt(gap, left.unit)
+    return (
+        f"{places[winner_index].name} had {description} {left.label.lower()} than "
+        f"{places[other_index].name} by {distance} in {left.period}."
+    )
+
+
+def _shared_county_unemployment_trend(places, history, periods) -> str | None:
+    counties = {place.county for place in places}
+    if len(counties) != 1 or None in counties:
+        return None
+    key = "unemployment_rate"
+    start, end = periods
+    before, after = ({history[place.fips, key][year].value for place in places} for year in periods)
+    if len(before) != 1 or len(after) != 1:
+        return None
+    change = next(iter(after)) - next(iter(before))
+    county = counties.pop()
+    direction = "rose" if change > 0 else "fell"
+    comparison = f"{direction} by {abs(change):.1f} percentage points" if change else "was unchanged"
+    return f"The towns share {county} County’s unemployment rate. It {comparison} from {start} to {end}."
+
+
+def _answer_compare(db: Session, question: str, places, metric_keys, window: ReportingWindow) -> dict:
     keys = metric_keys or ["population", "median_rent", "median_household_income"]
     selected = [place.fips for place in places]
     rows = (
@@ -215,28 +308,58 @@ def _answer_compare(db: Session, question: str, places, metric_keys, year: int |
     periods = {}
     for key in keys:
         shared = set.intersection(*(set(history[fips, key]) for fips in selected))
-        if year is not None:
-            periods[key] = year if year in shared else None
-        else:
-            periods[key] = max(shared, default=None)
+        periods[key] = _compare_periods(shared, key, window)
 
-    comparable = [key for key in keys if periods[key] is not None]
+    comparable = [key for key in keys if periods[key]]
     if not comparable:
-        window = f"in {year}" if year is not None else "for a shared reporting period"
-        return _refusal(question, f"There are no comparable observations for those towns {window}.", db)
+        period_label = (
+            "for the requested trend"
+            if window.change
+            else f"in {window.end}"
+            if window.end is not None
+            else "for a shared reporting period"
+        )
+        return _refusal(question, f"There are no comparable observations for those towns {period_label}.", db)
 
-    lines, citations, provenances = [], [], set()
+    findings, citations, provenances = [], [], set()
+    town_citations = {place.fips: f"sql:{place.fips}:compare" for place in places}
+    if window.change and comparable == ["unemployment_rate"]:
+        shared_trend = _shared_county_unemployment_trend(places, history, periods["unemployment_rate"])
+        if shared_trend:
+            findings.append({"text": shared_trend, "citation_ids": list(town_citations.values())})
+    elif not window.change:
+        for key in comparable:
+            conclusion = _comparison_conclusion(
+                question, places, [history[place.fips, key][periods[key][0]] for place in places]
+            )
+            if conclusion:
+                findings.append({"text": conclusion, "citation_ids": list(town_citations.values())})
+
     for place in places:
-        observations = [history[place.fips, key][periods[key]] for key in comparable]
-        parts = [
-            f"{row.label}: {_fmt(row.value, row.unit, row.metric_key)} ({row.period})" for row in observations
-        ]
-        lines.append(f"{place.name}: " + ", ".join(parts) + ".")
+        observations = [history[place.fips, key][year] for key in comparable for year in periods[key]]
+        if window.change:
+            for key in comparable:
+                start, end = periods[key]
+                trend = _trend_text(
+                    history[place.fips, key][start], history[place.fips, key][end], place.name
+                )
+                findings.append({"text": trend, "citation_ids": [town_citations[place.fips]]})
+        else:
+            parts = [
+                f"{row.label}: {_fmt(row.value, row.unit, row.metric_key)} ({row.period})"
+                for row in observations
+            ]
+            findings.append(
+                {
+                    "text": f"{place.name}: " + ", ".join(parts) + ".",
+                    "citation_ids": [town_citations[place.fips]],
+                }
+            )
         row_provenances = {row.provenance or "simulated" for row in observations}
         provenances.update(row_provenances)
         citations.append(
             {
-                "chunk_id": f"sql:{place.fips}:compare",
+                "chunk_id": town_citations[place.fips],
                 "kind": "direct_query",
                 "fips": place.fips,
                 "location_name": place.name,
@@ -250,17 +373,45 @@ def _answer_compare(db: Session, question: str, places, metric_keys, year: int |
             }
         )
     if len(comparable) < len(keys):
-        lines.append("Some requested indicators lack observations for a shared reporting period.")
+        findings.append(
+            {
+                "text": "Some requested indicators lack observations for a shared reporting period.",
+                "citation_ids": [],
+            }
+        )
+    note = _provenance_note(provenances).strip()
+    if note:
+        findings.append({"text": note, "citation_ids": list(town_citations.values())})
     return {
         "question": question,
         "intent": Intent.COMPARE.value,
-        "answer": " ".join(lines) + _provenance_note(provenances),
+        "answer": " ".join(finding["text"] for finding in findings),
+        "findings": findings,
         "grounded": True,
         "citations": citations,
         "resolved_places": [{"fips": p.fips, "name": p.name} for p in places],
         "provenance": "simulated" if "simulated" in provenances else "measured",
         "retrieval": {"used": False, "chunks": []},
         "numeric_check": NUMERIC_NOT_APPLICABLE,
+    }
+
+
+def _cost_clarification(places, window, topic):
+    if not re.search(r"\b(?:cheaper|more affordable|less expensive|cost of living)\b", topic):
+        return None
+    names = " and ".join(place.name for place in places)
+    if window.start is not None and window.end is not None:
+        period = f" from {window.start} to {window.end}"
+    elif window.start is not None:
+        period = f" since {window.start}"
+    else:
+        period = f" in {window.end}" if window.end is not None else ""
+    return {
+        "prompt": "Which cost would you like to compare?",
+        "choices": [
+            {"label": label, "question": f"Which has lower {label.lower()} between {names}{period}?"}
+            for label in ("Median rent", "Median home value", "Property taxes")
+        ],
     }
 
 
@@ -458,25 +609,36 @@ def answer_question(db: Session, question: str, embedder=None, llm=None) -> dict
     embedder = embedder or get_embedder()
     llm = llm or get_llm()
 
-    places = resolve_places(db, question)
+    places, clarification = resolve_question_places(db, question)
+    if clarification:
+        result = _refusal(question, clarification["prompt"], db)
+        result["clarification"] = clarification
+        result["suggestions"] = []
+        return result
     # Route on text with place names removed, so municipality names cannot
     # be mistaken for metric keywords.
-    routed = route(strip_places(question, places), len(places))
+    topic = strip_places(question, places)
+    routed = route(topic, len(places))
 
-    requested_years = {int(value) for value in re.findall(r"\b(?:19|20)\d{2}\b", question)}
-    if len(requested_years) > 1:
-        return _refusal(
-            question, "Ask about one reporting year at a time, or open a town report to see its history.", db
-        )
-    year = next(iter(requested_years), None)
+    window = reporting_window(question)
+    if window is None:
+        return _refusal(question, "Ask about one reporting year or two endpoints for a reporting window.", db)
     if routed.intent is Intent.LOOKUP:
-        return _answer_lookup(db, question, places, routed.metric_keys, year)
+        return _answer_lookup(db, question, places, routed.metric_keys, window)
     if routed.intent is Intent.COMPARE:
-        result = _answer_compare(db, question, places, routed.metric_keys, year)
-        if routed.explain and year is None and result["grounded"]:
+        if not routed.metric_keys and (clarification := _cost_clarification(places, window, topic)):
+            result = _refusal(question, clarification["prompt"], db)
+            result["clarification"] = clarification
+            result["suggestions"] = []
+            return result
+        result = _answer_compare(db, question, places, routed.metric_keys, window)
+        if routed.explain and window.start is None and window.end is None and result["grounded"]:
             _append_explanation(result, db, question, places, embedder, llm)
         return result
-    if year is not None and routed.intent in (Intent.EXPLANATORY, Intent.METHODOLOGY):
+    if (window.start is not None or window.end is not None) and routed.intent in (
+        Intent.EXPLANATORY,
+        Intent.METHODOLOGY,
+    ):
         return _refusal(question, "For a specific year, ask for an indicator and a town name.", db)
     if routed.untracked:
         return _untracked_refusal(question, routed.untracked, places, db)
