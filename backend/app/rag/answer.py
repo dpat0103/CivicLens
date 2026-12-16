@@ -4,13 +4,9 @@ Answer orchestration.
 Flow:
     resolve places -> route intent -> answer
 
-LOOKUP and COMPARE are served straight from SQL. EXPLANATORY and METHODOLOGY
-go through FIPS-filtered retrieval into a generation model that is only ever
-shown retrieved text. UNSUPPORTED refuses.
-
-Every response carries the retrieved chunk ids, the resolved FIPS codes and
-the provenance of the underlying rows, so any answer can be traced back to
-the records that produced it.
+LOOKUP and COMPARE use SQL. Other supported requests use scoped retrieval
+to find observations and reviewed methodology. An optional model can select
+from those findings. The application renders the text and source references.
 """
 
 from __future__ import annotations
@@ -19,6 +15,7 @@ import logging
 import re
 from collections import defaultdict
 
+from requests import RequestException
 from sqlalchemy.orm import Session
 
 from .. import models
@@ -26,29 +23,19 @@ from ..census_caps import capped
 from ..observations import comparison_baseline_years
 from .corpus import _fmt
 from .embeddings import get_embedder
-from .llm import SYSTEM_PROMPT, ExtractiveLLM, get_llm
-from .numeric_check import ungrounded_numbers
-from .query_router import (
-    Intent,
-    ReportingWindow,
-    asks_for_reason,
-    reporting_window,
-    route,
-)
+from .grounding import MAX_FINDINGS, build_findings, select_findings
+from .llm import ExtractiveLLM, get_llm
+from .query_router import Intent, ReportingWindow, asks_for_reason, reporting_window, route
 from .retrieval import retrieve
 from .resolver import resolve_question_places, strip_places
 
 logger = logging.getLogger(__name__)
 
-# Reported on every response so the UI and logs can tell how the numbers in
-# an answer were established.
-#   not_applicable   no generated prose: SQL answers and refusals
-#   passed           every number in the generated text is in the context
-#   failed_fallback  the model introduced a number the context does not
-#                    contain, so its answer was replaced by the extractive one
+# Keep the response's existing verification status contract for clients.
 NUMERIC_NOT_APPLICABLE = "not_applicable"
 NUMERIC_PASSED = "passed"
 NUMERIC_FAILED_FALLBACK = "failed_fallback"
+CAUSAL_LIMIT = "CivicLens can report the observed figures, but this evidence cannot establish their cause."
 
 
 def _metric_rows(db: Session, fips: str, metric_keys: list[str]) -> dict[str, list[models.Metric]]:
@@ -95,14 +82,8 @@ def _refusal(question: str, reason: str, db: Session, suggestions: list[str] | N
 # closest to it.
 UNTRACKED_EXPLANATIONS = {
     "crime": ("crime", "What is the poverty rate in {place}?"),
-    "building permits": (
-        "building permits",
-        "What is the median home value in {place}?",
-    ),
-    "transit ridership": (
-        "transit ridership",
-        "What share of workers commute by transit in {place}?",
-    ),
+    "building permits": ("building permits", "What is the median home value in {place}?"),
+    "transit ridership": ("transit ridership", "What share of workers commute by transit in {place}?"),
 }
 
 
@@ -234,12 +215,7 @@ def _answer_lookup(db: Session, question: str, places, metric_keys, window: Repo
         )
     note = _provenance_note(provenances).strip()
     if note:
-        findings.append(
-            {
-                "text": note,
-                "citation_ids": [citation["chunk_id"] for citation in citations],
-            }
-        )
+        findings.append({"text": note, "citation_ids": [citation["chunk_id"] for citation in citations]})
     answer = " ".join(finding["text"] for finding in findings)
     return {
         "question": question,
@@ -428,134 +404,112 @@ def _cost_clarification(places, window, topic):
 
 
 def _answer_via_retrieval(
-    db, question, places, intent, embedder, llm, categories=None, *, period=None
+    db, question, places, intent, embedder, llm, categories=None, *, period=None, methodology_only=False
 ) -> dict:
     topic = strip_places(question, places)
-    hits, has_methodology = retrieve(db, question, topic, places, embedder, categories, period)
-    if not hits:
-        return _refusal(
-            question,
-            "Nothing relevant found in the indexed data for that question.",
-            db,
+    try:
+        hits, has_methodology = retrieve(
+            db, question, topic, places, embedder or get_embedder(), categories, period
         )
+    except (RequestException, ValueError):
+        logger.warning("Ask retrieval unavailable")
+        return _refusal(question, "Source retrieval is temporarily unavailable for this question.", db)
+    if not hits:
+        return _refusal(question, "Nothing relevant found in the indexed data for that question.", db)
 
     covered = {hit.row.fips for hit in hits if hit.row.fips}
     missing = [place.name for place in places if place.fips not in covered]
     if missing and (covered or not has_methodology):
         window = f" in {period}" if period is not None else ""
         return _refusal(
-            question,
-            f"No indexed observations for {', '.join(missing)} cover that topic{window}.",
-            db,
+            question, f"No indexed observations for {', '.join(missing)} cover that topic{window}.", db
         )
-    causal_limit = asks_for_reason(question) and not has_methodology
-    ordered = hits
-    if intent is Intent.EXPLANATORY:
-        # Put methodology ahead of municipal figures. A "why" question wants
-        # the reason first; the numbers are supporting detail. Ranked purely
-        # by relevance the fact cards win on term overlap and the answer
-        # ends up restating the observation instead of explaining it.
-        ordered = [h for h in hits if h.row.kind == "methodology"] + [
-            h for h in hits if h.row.kind != "methodology"
-        ]
+    candidates = build_findings(db, hits, topic, period, methodology_only=methodology_only)
+    if not candidates:
+        return _refusal(
+            question, "CivicLens has no verified evidence that addresses that part of the question.", db
+        )
+    if covered and not methodology_only:
+        observed = {item.citation["fips"] for item in candidates}
+        if covered - observed:
+            return _refusal(question, "CivicLens has no verified observations for every requested town.", db)
+        if len(covered) + int(candidates[0].citation["fips"] is None) > MAX_FINDINGS:
+            return _refusal(question, "Ask about fewer towns or compare a specific indicator.", db)
 
-    context = "\n---\n".join(h.row.text for h in ordered)
-    user = f"CONTEXT:\n{context}\n\nQUESTION: {question}"
     try:
-        answer = llm.generate(SYSTEM_PROMPT, user)
-        generator = llm.name
-    except Exception:
-        # A provider outage or timeout should cost answer quality, not the
-        # request. The extractive generator needs no network and can only
-        # repeat retrieved sentences, so it is always a safe substitute.
-        logger.exception("generator %s failed; using extractive fallback", llm.name)
-        llm = ExtractiveLLM()
-        answer = llm.generate(SYSTEM_PROMPT, user)
-        generator = llm.name
-
-    # Routing keeps value questions away from the model, but the context
-    # here is full of figures and a model can still misquote one. Every
-    # number in the answer must appear in what the model was shown;
-    # otherwise the answer is discarded for the extractive one, which can
-    # only repeat retrieved sentences.
-    ungrounded = ungrounded_numbers(answer, context)
-    if ungrounded:
-        logger.warning(
-            "generated answer contained numbers absent from its context %s; "
-            "replaced with extractive fallback (question=%r, generator=%s)",
-            ungrounded,
-            question,
-            generator,
+        selected, generator, invalid = select_findings(question, candidates, llm or get_llm())
+    except Exception as error:
+        logger.warning("Ask generator unavailable (%s); using verified evidence", type(error).__name__)
+        selected, generator, invalid = select_findings(question, candidates, ExtractiveLLM())
+    if invalid:
+        logger.info("Ask generator returned invalid evidence references")
+    findings = [item.as_payload() for item in selected]
+    citations = list({item.citation["chunk_id"]: item.citation for item in selected}.values())
+    provenances = {
+        provenance
+        for citation in citations
+        if citation["kind"] == "direct_query"
+        for provenance in citation["provenance"]
+    }
+    observed_cause = re.search(
+        r"\bwhy (?:did|has|have)\b.*\b(?:risen?|rose|fall(?:en)?|fell|increas\w*|decreas\w*|chang\w*)\b"
+        r"|\bwhy (?:is|are)\b.*\b(?:high(?:er)?|low(?:er)?|what they are)\b"
+        r"|\bwhat (?:caused|causes|drives|is driving|led to|contributed to)\b",
+        topic,
+    )
+    if observed_cause or (asks_for_reason(question) and not has_methodology):
+        findings.append({"text": CAUSAL_LIMIT, "citation_ids": []})
+    note = _provenance_note(provenances).strip()
+    if note:
+        findings.append(
+            {
+                "text": note,
+                "citation_ids": [item["chunk_id"] for item in citations if "simulated" in item["provenance"]],
+            }
         )
-        fallback = ExtractiveLLM()
-        answer = fallback.generate(SYSTEM_PROMPT, user)
-        generator = fallback.name
-        numeric_check = NUMERIC_FAILED_FALLBACK
-    else:
-        numeric_check = NUMERIC_PASSED
-
-    if causal_limit:
-        answer += (
-            " CivicLens can report the observed figures, but this evidence cannot establish their cause."
-        )
-
-    provenances = {h.row.provenance for h in hits} - {"n/a"}
-    if "simulated" in provenances and "simulated" not in answer.lower():
-        answer += _provenance_note(provenances)
-
-    if not provenances:
-        # Every chunk was a methodology document, so no observation underlies
-        # this answer and claiming "measured" would overstate it.
-        resolved_provenance = "n/a"
-    elif "simulated" in provenances:
-        resolved_provenance = "simulated"
-    else:
-        resolved_provenance = "measured"
+    provenance = "n/a"
+    if provenances:
+        provenance = "simulated" if "simulated" in provenances else "measured"
 
     return {
         "question": question,
-        "intent": intent.value,
-        "answer": answer,
+        "intent": (Intent.METHODOLOGY if has_methodology and not places else intent).value,
+        "answer": " ".join(finding["text"] for finding in findings),
+        "findings": findings,
         "grounded": True,
-        "citations": [h.as_citation() for h in hits],
+        "citations": citations,
         "resolved_places": [{"fips": p.fips, "name": p.name} for p in places],
-        "provenance": resolved_provenance,
+        "provenance": provenance,
         "retrieval": {
             "used": True,
             "chunks": [h.row.chunk_id for h in hits],
-            "top_score": round(hits[0].score, 4),
+            "top_score": round(max(h.score for h in hits), 4),
             "generator": generator,
         },
-        "numeric_check": numeric_check,
+        "numeric_check": NUMERIC_FAILED_FALLBACK if invalid else NUMERIC_PASSED,
     }
 
 
 def _append_explanation(result: dict, db, question, places, embedder, llm) -> None:
-    """Add a retrieved explanation after SQL comparison figures.
-
-    A question like "why do Hoboken and Bayonne have the same employment"
-    names places and a metric, so its figures come from SQL. The "why" part
-    is still worth answering from the methodology notes. That explanation
-    goes through the same numeric check as any generated answer, and is
-    dropped silently if retrieval finds nothing relevant: the figures stand
-    on their own.
-    """
-    explanation = _answer_via_retrieval(db, question, places, Intent.EXPLANATORY, embedder, llm)
-    if not explanation["grounded"]:
-        return
-    result["answer"] = f"{result['answer']} {explanation['answer']}"
-    result["citations"] = result["citations"] + explanation["citations"]
-    result["retrieval"] = explanation["retrieval"]
-    result["numeric_check"] = explanation["numeric_check"]
+    """Keep the SQL comparison intact and add only relevant explanatory evidence."""
+    explanation = _answer_via_retrieval(
+        db, question, places, Intent.EXPLANATORY, embedder, llm, methodology_only=True
+    )
+    if explanation["grounded"]:
+        result["answer"] = f"{result['answer']} {explanation['answer']}"
+        result["findings"].extend(explanation["findings"])
+        result["citations"].extend(explanation["citations"])
+        result["retrieval"] = explanation["retrieval"]
+        result["numeric_check"] = explanation["numeric_check"]
+    else:
+        result["answer"] = f"{result['answer']} {CAUSAL_LIMIT}"
+        result["findings"].append({"text": CAUSAL_LIMIT, "citation_ids": []})
 
 
 def answer_question(db: Session, question: str, embedder=None, llm=None) -> dict:
     question = (question or "").strip()
     if not question:
         return _refusal("", "Enter a question to get started.", db)
-
-    embedder = embedder or get_embedder()
-    llm = llm or get_llm()
 
     places, clarification = resolve_question_places(db, question)
     if clarification:
@@ -570,11 +524,7 @@ def answer_question(db: Session, question: str, embedder=None, llm=None) -> dict
 
     window = reporting_window(question)
     if window is None:
-        return _refusal(
-            question,
-            "Ask about one reporting year or two endpoints for a reporting window.",
-            db,
-        )
+        return _refusal(question, "Ask about one reporting year or two endpoints for a reporting window.", db)
     if routed.intent is Intent.LOOKUP:
         return _answer_lookup(db, question, places, routed.metric_keys, window)
     if routed.intent is Intent.COMPARE:
@@ -587,15 +537,14 @@ def answer_question(db: Session, question: str, embedder=None, llm=None) -> dict
         if routed.explain and window.start is None and window.end is None and result["grounded"]:
             _append_explanation(result, db, question, places, embedder, llm)
         return result
-    if (window.start is not None or window.end is not None) and routed.intent in (
-        Intent.EXPLANATORY,
-        Intent.METHODOLOGY,
-    ):
-        return _refusal(question, "For a specific year, ask for an indicator and a town name.", db)
+    if window.start is not None and routed.intent in (Intent.EXPLANATORY, Intent.METHODOLOGY):
+        return _refusal(question, "For a trend, ask how an indicator changed in a named town.", db)
     if routed.untracked:
         return _untracked_refusal(question, routed.untracked, places, db)
     if routed.intent in (Intent.EXPLANATORY, Intent.METHODOLOGY):
-        return _answer_via_retrieval(db, question, places, routed.intent, embedder, llm, routed.categories)
+        return _answer_via_retrieval(
+            db, question, places, routed.intent, embedder, llm, routed.categories, period=window.end
+        )
     if places:
         return _refusal(
             question,

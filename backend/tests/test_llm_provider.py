@@ -53,8 +53,8 @@ def test_ask_endpoint_uses_the_configured_generator(monkeypatch, client):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
 
     def generate(self, system, user):
-        context = user.split("CONTEXT:", 1)[1].split("QUESTION:", 1)[0]
-        return context.strip().split(". ")[0] + "."
+        assert '"e1"' in user
+        return '["e1"]'
 
     monkeypatch.setattr(llm_module.AnthropicLLM, "generate", generate)
     body = client.post("/ask", json={"question": EXPLANATORY}).json()

@@ -16,7 +16,6 @@ from ..observability import log_answer, log_event
 from ..rate_limit import client_key, limiter_from_env
 from ..rag import store
 from ..rag.answer import answer_question
-from ..rag.llm import get_llm
 from ..schemas import AskRequest, AskResponse, CorpusStats
 
 router = APIRouter(prefix="/ask", tags=["assistant"])
@@ -51,19 +50,13 @@ def ask(payload: AskRequest, db: Session = Depends(get_db)):
     records listed in `citations`, by the generator named in
     `retrieval.generator` (LLM_PROVIDER, or the extractive fallback).
 
-    Returns 503 rather than an empty answer when the index has not been
-    built, since that is an operator error with a specific fix. Returns 429
-    with a Retry-After header when a visitor, or everyone together, has
-    asked too many questions recently.
+    Lookups and comparisons can use SQL while the retrieval index is absent.
+    Returns 429 with a Retry-After header when a visitor, or everyone together,
+    has asked too many questions recently.
     """
-    if db.query(store.RagChunk.id).limit(1).scalar() is None:
-        raise HTTPException(
-            status_code=503,
-            detail="The assistant index is empty. Run `python -m ingestion.build_index` first.",
-        )
     started = perf_counter()
     try:
-        result = answer_question(db, payload.question, llm=get_llm())
+        result = answer_question(db, payload.question)
     except Exception:
         log_event(
             "ask_failed", question=payload.question, latency_ms=round((perf_counter() - started) * 1000, 1)
