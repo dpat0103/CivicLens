@@ -147,10 +147,27 @@ def test_ask(client):
     assert body["numeric_check"] == "not_applicable"
 
 
-def test_ask_without_an_index_is_503(client_for, empty_db):
-    response = client_for(empty_db).post("/ask", json={"question": "anything"})
-    assert response.status_code == 503
-    assert "build_index" in response.json()["detail"]
+def test_ask_without_an_index_still_serves_sql(client_for, empty_db, monkeypatch):
+    from tests.fixture_data import populate
+
+    def unavailable():
+        raise RuntimeError("provider unavailable")
+
+    monkeypatch.setattr("app.rag.answer.get_embedder", unavailable)
+    monkeypatch.setattr("app.rag.answer.get_llm", unavailable)
+    populate(empty_db)
+    response = client_for(empty_db).post("/ask", json={"question": "What is the median rent in Hoboken?"})
+    assert response.status_code == 200
+    result = response.json()
+    assert "$2,689" in result["answer"]
+    assert result["retrieval"]["used"] is False
+
+
+def test_methodology_without_an_index_abstains(client_for, empty_db):
+    response = client_for(empty_db).post("/ask", json={"question": "How are percent changes calculated?"})
+    assert response.status_code == 200
+    assert response.json()["grounded"] is False
+    assert "Nothing relevant found" in response.json()["answer"]
 
 
 def test_corpus_stats(client):
