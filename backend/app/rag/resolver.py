@@ -10,6 +10,7 @@ because New Jersey place names collide by substring: "Union City" contains
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from dataclasses import dataclass
 
 from sqlalchemy import func, select
@@ -62,18 +63,31 @@ _places_cache = SnapshotCache(
 
 def resolve_places(db: Session, query: str) -> list[ResolvedPlace]:
     """Return every municipality mentioned in the query, in order of appearance."""
+    return resolve_question_places(db, query)[0]
+
+
+def resolve_question_places(db: Session, query: str) -> tuple[list[ResolvedPlace], dict | None]:
     haystack = f" {_normalize(query)} "
 
     candidates: list[tuple[int, ResolvedPlace]] = []
     consumed: list[tuple[int, int]] = []
 
-    for loc in _places_cache.get(db):
-        needle = loc.needle
+    locations = _places_cache.get(db)
+    for loc in locations:
+        county_suffix = f" ({loc.county} County)"
+        county = f" {_normalize(loc.county)} county " if loc.county else ""
+        county_variant = loc.needle.removesuffix(county) + " in" + county
+        needles = [loc.needle, county_variant] if loc.name.endswith(county_suffix) else [loc.needle]
         # Check every occurrence, not just the first: in "Union City and
         # Union" the first " union " sits inside the longer name already
         # matched, and the standalone mention comes later.
-        start = haystack.find(needle)
-        while start != -1:
+        occurrences = []
+        for needle in needles:
+            start = haystack.find(needle)
+            while start != -1:
+                occurrences.append((start, needle))
+                start = haystack.find(needle, start + 1)
+        for start, needle in sorted(occurrences):
             # Matching includes the surrounding spaces, so adjacent names
             # share a boundary space; compare spans without it.
             end = start + len(needle) - 1
@@ -86,14 +100,45 @@ def resolve_places(db: Session, query: str) -> list[ResolvedPlace]:
                             fips=loc.fips,
                             name=loc.name,
                             county=loc.county,
-                            matched_text=loc.name,
+                            matched_text=needle.strip(),
                         ),
                     )
                 )
                 break
-            start = haystack.find(needle, start + 1)
 
-    return [place for _, place in sorted(candidates, key=lambda p: p[0])]
+    places = [place for _, place in sorted(candidates, key=lambda p: p[0])]
+    return places, _clarification(query, locations, consumed)
+
+
+def _clarification(query: str, locations: list[_Place], consumed: list[tuple[int, int]]) -> dict | None:
+    groups = defaultdict(list)
+    for place in locations:
+        basename = place.name.removesuffix(f" ({place.county} County)")
+        if basename != place.name:
+            groups[basename].append(place.name)
+
+    options = []
+    for basename, names in groups.items():
+        if len(names) < 2:
+            continue
+        words = map(re.escape, _normalize(basename).split())
+        pattern = r"\b" + r"[^a-z0-9]+".join(words) + r"\b"
+        for mention in re.finditer(pattern, query, re.IGNORECASE):
+            preceding = _normalize(query[: mention.start()])
+            start = len(preceding) + bool(preceding)
+            end = start + len(_normalize(basename)) + 1
+            if not any(start < c_end and end > c_start for c_start, c_end in consumed):
+                options.append((mention.start(), mention.end(), basename, names))
+
+    if not options:
+        return None
+    start, end, basename, names = min(options, key=lambda item: item[0])
+    return {
+        "prompt": f"Which {basename} did you mean? Choose its county.",
+        "choices": [
+            {"label": name, "question": f"{query[:start]}{name}{query[end:]}"} for name in sorted(names)
+        ],
+    }
 
 
 def known_place_names(db: Session) -> list[str]:
@@ -111,5 +156,5 @@ def strip_places(query: str, places: list[ResolvedPlace]) -> str:
     """
     cleaned = _normalize(query)
     for place in places:
-        cleaned = cleaned.replace(_normalize(place.name), " ")
+        cleaned = re.sub(rf"\b{re.escape(_normalize(place.matched_text))}\b", " ", cleaned)
     return cleaned

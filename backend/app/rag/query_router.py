@@ -28,6 +28,32 @@ class Intent(str, Enum):
     UNSUPPORTED = "unsupported"  # outside what the data can answer
 
 
+@dataclass(frozen=True)
+class ReportingWindow:
+    start: int | None = None
+    end: int | None = None
+    change: bool = False
+
+
+_YEAR = r"\b(?:19|20)\d{2}\b"
+_TREND = re.compile(
+    r"\b(?:chang(?:e|ed|es|ing)|ris(?:e|en|ing)|fell|fall(?:en|ing)?|increas(?:e|ed|ing)|decreas(?:e|ed|ing)|trend|over time|since)\b"
+)
+
+
+def reporting_window(text: str) -> ReportingWindow | None:
+    text = text.lower()
+    years = sorted({int(value) for value in re.findall(_YEAR, text)})
+    change = bool(_TREND.search(text))
+    if len(years) > 2:
+        return None
+    if len(years) == 2:
+        return ReportingWindow(*years, change=True)
+    if change and years and re.search(rf"\b(?:since|from|after)\s+{_YEAR}", text):
+        return ReportingWindow(start=years[0], change=True)
+    return ReportingWindow(end=next(iter(years), None), change=change)
+
+
 # Metric vocabulary, one entry per metric that ingestion actually writes
 # (fetch_census.py and fetch_bls_batch.py). Order matters: specific phrases
 # come first and are consumed when matched, so "unemployment rate" is not
@@ -139,6 +165,13 @@ CATEGORY_PATTERNS: dict[str, list[str]] = {
     "population": ["demographics", "people", "residents", "who lives"],
     "employment": ["jobs", "labour market", "labor market", "workforce"],
     "transportation": ["transportation", "getting around", "transit", "commuting"],
+}
+
+COMPARE_CATEGORY_METRICS = {
+    "housing": ["median_rent", "median_home_value", "homeownership_rate", "vacancy_rate"],
+    "population": ["population", "median_age"],
+    "employment": ["employment", "unemployment_rate"],
+    "transportation": ["avg_commute_minutes", "transit_commute_pct"],
 }
 
 OVERVIEW_MARKERS = [
@@ -282,6 +315,15 @@ def detect_categories(query: str) -> list[str]:
     ]
 
 
+def overview_categories(query: str) -> list[str]:
+    """A summary of a category needs more than one implied point metric."""
+    text = " ".join(query.lower().split()).removesuffix(" in")
+    match = re.fullmatch(r"(?:what can you )?tell me about (?:the )?(.+)", text)
+    if not match:
+        return []
+    return [category for category, aliases in CATEGORY_PATTERNS.items() if match[1] in aliases]
+
+
 def route(query: str, place_count: int) -> RoutedQuery:
     text = f" {query.lower().strip()} "
     metrics = detect_metrics(text)
@@ -325,7 +367,13 @@ def route(query: str, place_count: int) -> RoutedQuery:
         )
 
     if place_count >= 2:
+        metrics = list(
+            dict.fromkeys(key for category in categories for key in COMPARE_CATEGORY_METRICS[category])
+        )
         return RoutedQuery(Intent.COMPARE, metrics, place_count, "names two or more municipalities")
+
+    if place_count == 1 and (overview := overview_categories(text)):
+        return RoutedQuery(Intent.EXPLANATORY, [], place_count, "asks for a category overview", overview)
 
     if place_count == 1 and metrics:
         return RoutedQuery(
