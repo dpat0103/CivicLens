@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from dataclasses import replace
 
 from . import store
+from .embeddings import get_embedder
 from .query_router import detect_categories, detect_metrics, overview_categories
 
+logger = logging.getLogger(__name__)
 _YEARS = re.compile(r"\b(?:19|20)\d{2}\b")
 _GENERAL_OVERVIEW = re.compile(
     r"^(?:tell me about|give me an overview of|overview of|what(?: is|'s) going on(?: in)?|"
@@ -90,20 +93,22 @@ def retrieve(db, question, topic, places, embedder, categories=None, period=None
     # question on a different subject into a supported civic statistic.
     overview = bool(_GENERAL_OVERVIEW.fullmatch(topic.strip()))
     if not method_ids and (not places or not (categories or metrics or overview)):
-        return [], False
+        return [], False, None
 
-    query_text = topic or question
-    query_vec = embedder.embed([query_text])[0]
+    if embedder is None:
+        try:
+            embedder = get_embedder()
+        except ValueError:
+            logger.warning("Ask uses lexical retrieval: embedding provider configuration is unavailable")
+    query = store.prepare_search(db, embedder, topic or question)
     hits = []
     if method_ids:
-        hits.extend(
-            store.search(db, query_vec, kinds=["methodology"], chunk_ids=method_ids, query_text=query_text)
-        )
+        hits.extend(store.search(query, kinds=["methodology"], chunk_ids=method_ids))
 
     # A methodology question with no tracked local metric has no town facts
     # to show, even if it mentions a municipality as an example.
     if not places or not (metrics or categories or overview):
-        return hits, bool(hits)
+        return hits, bool(hits), query.ranking
 
     # A broad overview needs a stable set of representative categories. The
     # generic phrase in the question provides no meaningful topic ranking.
@@ -112,15 +117,13 @@ def retrieve(db, question, topic, places, embedder, categories=None, period=None
 
     for place in places:
         fact_hits = store.search(
-            db,
-            query_vec,
+            query,
             top_k=2 if len(places) > 1 else 3,
             fips_filter=[place.fips],
             kinds=["fact_card"],
-            query_text=query_text,
             metric_keys=metrics,
             categories=categories if not metrics else None,
             period=period,
         )
         hits.extend(scoped for hit in fact_hits if (scoped := _scope_fact(hit, metrics, period)))
-    return hits, any(hit.row.kind == "methodology" for hit in hits)
+    return hits, any(hit.row.kind == "methodology" for hit in hits), query.ranking

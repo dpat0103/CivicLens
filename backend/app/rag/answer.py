@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import defaultdict
+from time import perf_counter
 
 from requests import RequestException
 from sqlalchemy.orm import Session
@@ -22,7 +23,6 @@ from .. import models
 from ..census_caps import capped
 from ..observations import comparison_baseline_years
 from .corpus import _fmt
-from .embeddings import get_embedder
 from .grounding import MAX_FINDINGS, build_findings, select_findings
 from .llm import ExtractiveLLM, get_llm
 from .query_router import Intent, ReportingWindow, asks_for_reason, reporting_window, route
@@ -407,10 +407,9 @@ def _answer_via_retrieval(
     db, question, places, intent, embedder, llm, categories=None, *, period=None, methodology_only=False
 ) -> dict:
     topic = strip_places(question, places)
+    retrieval_started = perf_counter()
     try:
-        hits, has_methodology = retrieve(
-            db, question, topic, places, embedder or get_embedder(), categories, period
-        )
+        hits, has_methodology, ranking = retrieve(db, question, topic, places, embedder, categories, period)
     except (RequestException, ValueError):
         logger.warning("Ask retrieval unavailable")
         return _refusal(question, "Source retrieval is temporarily unavailable for this question.", db)
@@ -425,6 +424,7 @@ def _answer_via_retrieval(
             question, f"No indexed observations for {', '.join(missing)} cover that topic{window}.", db
         )
     candidates = build_findings(db, hits, topic, period, methodology_only=methodology_only)
+    evidence_ms = round((perf_counter() - retrieval_started) * 1000, 2)
     if not candidates:
         return _refusal(
             question, "CivicLens has no verified evidence that addresses that part of the question.", db
@@ -436,13 +436,18 @@ def _answer_via_retrieval(
         if len(covered) + int(candidates[0].citation["fips"] is None) > MAX_FINDINGS:
             return _refusal(question, "Ask about fewer towns or compare a specific indicator.", db)
 
+    fallback_reason = None
+    selection_started = perf_counter()
     try:
         selected, generator, invalid = select_findings(question, candidates, llm or get_llm())
     except Exception as error:
         logger.warning("Ask generator unavailable (%s); using verified evidence", type(error).__name__)
         selected, generator, invalid = select_findings(question, candidates, ExtractiveLLM())
+        fallback_reason = "provider_unavailable"
     if invalid:
         logger.info("Ask generator returned invalid evidence references")
+        fallback_reason = "invalid_selection"
+    selection_ms = round((perf_counter() - selection_started) * 1000, 2)
     findings = [item.as_payload() for item in selected]
     citations = list({item.citation["chunk_id"]: item.citation for item in selected}.values())
     provenances = {
@@ -485,6 +490,10 @@ def _answer_via_retrieval(
             "chunks": [h.row.chunk_id for h in hits],
             "top_score": round(max(h.score for h in hits), 4),
             "generator": generator,
+            "ranking": ranking,
+            "fallback_reason": fallback_reason,
+            "evidence_ms": evidence_ms,
+            "selection_ms": selection_ms,
         },
         "numeric_check": NUMERIC_FAILED_FALLBACK if invalid else NUMERIC_PASSED,
     }

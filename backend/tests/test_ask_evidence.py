@@ -33,7 +33,9 @@ def test_countywide_comparison_only_retrieves_labor_evidence(db):
 def test_specific_reporting_period_exposes_candidate_metadata_without_latest_card_text(db):
     question = "Explain the median rent in Montclair in 2020"
     places = resolve_places(db, question)
-    hits, _ = retrieve(db, question, strip_places(question, places), places, HashingEmbedder(), period=2020)
+    hits, _, _ = retrieve(
+        db, question, strip_places(question, places), places, HashingEmbedder(), period=2020
+    )
     assert [hit.row.chunk_id for hit in hits] == ["fact:3401347500:housing"]
     assert hits[0].row.text == ""
     assert hits[0].as_citation()["periods"] == [2020]

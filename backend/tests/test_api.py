@@ -153,7 +153,7 @@ def test_ask_without_an_index_still_serves_sql(client_for, empty_db, monkeypatch
     def unavailable():
         raise RuntimeError("provider unavailable")
 
-    monkeypatch.setattr("app.rag.answer.get_embedder", unavailable)
+    monkeypatch.setattr("app.rag.retrieval.get_embedder", unavailable)
     monkeypatch.setattr("app.rag.answer.get_llm", unavailable)
     populate(empty_db)
     response = client_for(empty_db).post("/ask", json={"question": "What is the median rent in Hoboken?"})
