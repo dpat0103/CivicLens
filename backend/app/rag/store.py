@@ -193,6 +193,11 @@ def search(
     fips_filter: list[str] | None = None,
     kinds: list[str] | None = None,
     query_text: str | None = None,
+    *,
+    categories: list[str] | None = None,
+    metric_keys: list[str] | None = None,
+    chunk_ids: list[str] | None = None,
+    period: int | None = None,
 ) -> list[Retrieved]:
     """Metadata filter, then hybrid rank, then take the top k.
 
@@ -214,12 +219,19 @@ def search(
     corpus = _corpus_cache.get(db)
     wanted_fips = set(fips_filter or ())
     wanted_kinds = set(kinds or ())
+    wanted_categories = set(categories or ())
+    wanted_metrics = set(metric_keys or ())
+    wanted_chunks = set(chunk_ids or ())
     positions = [
         i
         for i, r in enumerate(corpus.records)
         # Methodology docs have no FIPS and must stay reachable.
         if (not wanted_fips or r.fips in wanted_fips or r.fips is None)
         and (not wanted_kinds or r.kind in wanted_kinds)
+        and (not wanted_categories or r.category in wanted_categories)
+        and (not wanted_metrics or wanted_metrics.intersection(json.loads(r.metric_keys)))
+        and (not wanted_chunks or r.chunk_id in wanted_chunks)
+        and (period is None or period in json.loads(r.periods))
     ]
     if not positions:
         return []
@@ -232,18 +244,20 @@ def search(
         ranked = sorted(zip(rows, dense_scores), key=lambda p: float(p[1]), reverse=True)
         return [Retrieved(row, float(score)) for row, score in ranked[:top_k]]
 
-    filter_key = (tuple(sorted(wanted_fips)), tuple(sorted(wanted_kinds)))
-    lexical_scores = corpus.bm25(filter_key, positions).scores(query_text)
+    lexical_scores = corpus.bm25(tuple(positions), positions).scores(query_text)
 
     dense_ranking = sorted(range(len(rows)), key=lambda i: -float(dense_scores[i]))
-    lexical_ranking = sorted(range(len(rows)), key=lambda i: -lexical_scores[i])
+    # Zero lexical matches carry no lexical evidence. Ranking them by row
+    # order lets unrelated passages receive the same boost as real matches.
+    lexical_ranking = sorted(
+        (i for i, score in enumerate(lexical_scores) if score), key=lexical_scores.__getitem__, reverse=True
+    )
     fused = reciprocal_rank_fusion([dense_ranking, lexical_ranking])
 
     order = sorted(fused, key=lambda i: -fused[i])[:top_k]
 
-    # Report the cosine score rather than the fused score, because the
-    # relevance floor downstream is calibrated in cosine terms and a fused
-    # RRF score is not comparable to it.
+    # Expose the raw cosine for diagnostics. The candidate filters establish
+    # eligibility and the fused order controls display.
     return [Retrieved(rows[i], float(dense_scores[i])) for i in order]
 
 
