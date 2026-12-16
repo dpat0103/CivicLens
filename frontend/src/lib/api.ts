@@ -255,6 +255,8 @@ export interface RetrievalTrace {
   chunks: string[];
   top_score: number | null;
   generator: string | null;
+  ranking?: "hybrid" | "lexical" | null;
+  fallback_reason?: "provider_unavailable" | "invalid_selection" | null;
 }
 
 export interface ResolvedPlace {
@@ -272,6 +274,8 @@ export interface AskResponse {
   answer: string;
   grounded: boolean;
   citations: Citation[];
+  findings?: { text: string; citation_ids: string[] }[];
+  clarification?: { prompt: string; choices: { label: string; question: string }[] } | null;
   resolved_places: ResolvedPlace[];
   provenance: string;
   suggestions: string[];
