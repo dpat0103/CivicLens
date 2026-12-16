@@ -24,7 +24,9 @@ small aggregate query instead of a scan that decodes every embedding.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+import hashlib
+import logging
+from dataclasses import asdict, dataclass, field
 
 import numpy as np
 from sqlalchemy import Column, Integer, String, Text, delete, func, select
@@ -33,7 +35,10 @@ from sqlalchemy.orm import Session
 from ..database import Base
 from .cache import SnapshotCache
 from .corpus import Chunk
+from .embeddings import EmbeddingProvider, embedding_identity, normalized_vectors
 from .lexical import BM25Index, reciprocal_rank_fusion
+
+logger = logging.getLogger(__name__)
 
 
 class RagChunk(Base):
@@ -85,8 +90,15 @@ def index_corpus(db: Session, chunks: list[Chunk], embedder) -> int:
     partial update is how stale rows survive behind fresh ones without any
     error surfacing.
     """
-    vectors = embedder.embed([c.text for c in chunks])
-    provider = type(embedder).__name__
+    vectors = normalized_vectors(embedder.embed([c.text for c in chunks]), len(chunks), embedder.dim)
+    # The existing provider column has room for the supported provider/model
+    # identifier and corpus fingerprint. The fingerprint changes even during
+    # a same-size rebuild when SQLite reuses the old row IDs.
+    fingerprint = hashlib.blake2s(digest_size=6)
+    for chunk in chunks:
+        fingerprint.update(json.dumps(asdict(chunk), sort_keys=True).encode("utf-8"))
+    fingerprint.update(vectors.tobytes())
+    provider = f"{embedding_identity(embedder)}@{fingerprint.hexdigest()}"
 
     db.execute(delete(RagChunk))
     db.bulk_insert_mappings(
@@ -117,7 +129,8 @@ class ChunkRecord:
 @dataclass
 class _Corpus:
     records: list[ChunkRecord]
-    matrix: np.ndarray
+    matrix: np.ndarray | None
+    identity: str | None
     # BM25 statistics depend on the documents indexed, so each distinct
     # filter gets its own index. Filters are one or a few towns, so these
     # stay small; the unfiltered index is the one worth keeping.
@@ -150,15 +163,28 @@ def _load_corpus(db: Session) -> _Corpus:
         )
         for r in rows
     ]
-    dim = rows[0].embedding_dim if rows else 0
-    matrix = np.array([json.loads(r.embedding) for r in rows], dtype=np.float32).reshape(len(rows), dim)
-    return _Corpus(records, matrix)
+    identities = {(row.embedding_provider, row.embedding_dim) for row in rows}
+    if len(identities) != 1:
+        return _Corpus(records, None, None)
+    provider, dim = identities.pop()
+    try:
+        matrix = normalized_vectors([json.loads(row.embedding) for row in rows], len(rows), dim)
+    except (TypeError, ValueError):
+        logger.warning("Ask corpus contains invalid embeddings")
+        return _Corpus(records, None, None)
+    return _Corpus(records, matrix, provider.partition("@")[0])
 
 
 # index_corpus replaces every row, so the row count, highest id and total
 # text length change together whenever the index is rebuilt with new data.
 _corpus_cache = SnapshotCache(
-    select(func.count(RagChunk.id), func.max(RagChunk.id), func.sum(func.length(RagChunk.text))),
+    select(
+        func.count(RagChunk.id),
+        func.max(RagChunk.id),
+        func.sum(func.length(RagChunk.text)),
+        func.min(RagChunk.embedding_provider),
+        func.max(RagChunk.embedding_provider),
+    ),
     _load_corpus,
 )
 
@@ -186,13 +212,49 @@ class Retrieved:
         }
 
 
-def search(
+@dataclass(frozen=True)
+class SearchQuery:
+    corpus: _Corpus
+    text: str
+    vector: np.ndarray | None = None
+
+    @property
+    def ranking(self) -> str:
+        return "hybrid" if self.vector is not None else "lexical"
+
+
+def prepare_search(
     db: Session,
-    query_vector: np.ndarray,
+    embedder: EmbeddingProvider | None,
+    text: str,
+) -> SearchQuery:
+    corpus = _corpus_cache.get(db)
+    if embedder is None or not corpus.records:
+        return SearchQuery(corpus, text)
+    if (
+        corpus.matrix is None
+        or corpus.identity != embedding_identity(embedder)
+        or corpus.matrix.shape[1] != embedder.dim
+    ):
+        logger.warning("Ask uses lexical retrieval: embedding model or dimension mismatch")
+        return SearchQuery(corpus, text)
+
+    try:
+        embed_query = getattr(embedder, "embed_query", None)
+        vectors = embed_query(text) if embed_query is not None else embedder.embed([text])
+        vector = normalized_vectors(vectors, 1, embedder.dim)[0]
+    except Exception as exc:
+        # Exception bodies from providers may include inputs or credentials.
+        logger.warning("Ask uses lexical retrieval: embedding request failed (%s)", type(exc).__name__)
+        return SearchQuery(corpus, text)
+    return SearchQuery(corpus, text, vector)
+
+
+def search(
+    query: SearchQuery,
     top_k: int = 6,
     fips_filter: list[str] | None = None,
     kinds: list[str] | None = None,
-    query_text: str | None = None,
     *,
     categories: list[str] | None = None,
     metric_keys: list[str] | None = None,
@@ -211,12 +273,12 @@ def search(
 
     2. Hybrid ranking. Dense cosine similarity catches paraphrase, BM25
        catches exact terms, and reciprocal rank fusion combines the two
-       rankings. Passing `query_text` enables the lexical half; without it
-       this degrades to pure vector search.
+       rankings. With a mismatched index or unavailable embedding endpoint,
+       BM25 alone ranks the same eligible candidates.
 
     3. Truncate to top_k.
     """
-    corpus = _corpus_cache.get(db)
+    corpus = query.corpus
     wanted_fips = set(fips_filter or ())
     wanted_kinds = set(kinds or ())
     wanted_categories = set(categories or ())
@@ -237,15 +299,15 @@ def search(
         return []
     rows = [corpus.records[i] for i in positions]
 
-    # Vectors are stored L2-normalized, so the dot product is the cosine.
-    dense_scores = corpus.matrix[positions] @ query_vector.astype(np.float32)
+    lexical_scores = corpus.bm25(tuple(positions), positions).scores(query.text)
+    if query.vector is None or corpus.matrix is None:
+        # Metadata admitted these rows before ranking. A stable tie break
+        # keeps explicit topic aliases useful when no exact term overlaps.
+        order = sorted(range(len(rows)), key=lambda i: -lexical_scores[i])[:top_k]
+        return [Retrieved(rows[i], lexical_scores[i]) for i in order]
 
-    if not query_text:
-        ranked = sorted(zip(rows, dense_scores), key=lambda p: float(p[1]), reverse=True)
-        return [Retrieved(row, float(score)) for row, score in ranked[:top_k]]
-
-    lexical_scores = corpus.bm25(tuple(positions), positions).scores(query_text)
-
+    # Vectors are L2-normalized, so the dot product is the cosine.
+    dense_scores = corpus.matrix[positions] @ query.vector
     dense_ranking = sorted(range(len(rows)), key=lambda i: -float(dense_scores[i]))
     # Zero lexical matches carry no lexical evidence. Ranking them by row
     # order lets unrelated passages receive the same boost as real matches.
@@ -263,15 +325,19 @@ def search(
 
 def corpus_stats(db: Session) -> dict:
     counts = db.execute(
-        select(RagChunk.kind, RagChunk.embedding_provider, func.count(RagChunk.id)).group_by(
-            RagChunk.kind, RagChunk.embedding_provider
-        )
+        select(
+            RagChunk.kind, RagChunk.embedding_provider, RagChunk.embedding_dim, func.count(RagChunk.id)
+        ).group_by(RagChunk.kind, RagChunk.embedding_provider, RagChunk.embedding_dim)
     ).all()
     by_kind: dict[str, int] = {}
-    for kind, _, n in counts:
+    for kind, _, _, n in counts:
         by_kind[kind] = by_kind.get(kind, 0) + n
     return {
         "total_chunks": sum(by_kind.values()),
         "by_kind": by_kind,
-        "embedding_provider": sorted({provider for _, provider, _ in counts}),
+        "embedding_provider": sorted(
+            {provider.split(":", 1)[0].split("@", 1)[0] for _, provider, _, _ in counts}
+        ),
+        "embedding_index_id": sorted({provider for _, provider, _, _ in counts}),
+        "embedding_dim": sorted({dim for _, _, dim, _ in counts}),
     }

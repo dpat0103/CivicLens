@@ -58,11 +58,9 @@ def ask(payload: AskRequest, db: Session = Depends(get_db)):
     try:
         result = answer_question(db, payload.question)
     except Exception:
-        log_event(
-            "ask_failed", question=payload.question, latency_ms=round((perf_counter() - started) * 1000, 1)
-        )
+        log_event("ask_failed", latency_ms=round((perf_counter() - started) * 1000, 1))
         raise
-    log_answer(payload.question, result, (perf_counter() - started) * 1000)
+    log_answer(result, (perf_counter() - started) * 1000)
     return result
 
 

@@ -167,6 +167,10 @@ class RetrievalTrace(BaseModel):
     chunks: list[str] = []
     top_score: Optional[float] = None
     generator: Optional[str] = None
+    ranking: Optional[str] = None
+    fallback_reason: Optional[str] = None
+    evidence_ms: Optional[float] = None
+    selection_ms: Optional[float] = None
 
 
 class ResolvedPlaceOut(BaseModel):
@@ -220,3 +224,5 @@ class CorpusStats(BaseModel):
     total_chunks: int
     by_kind: dict[str, int]
     embedding_provider: list[str]
+    embedding_index_id: list[str] = []
+    embedding_dim: list[int] = []
