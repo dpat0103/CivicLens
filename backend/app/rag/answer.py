@@ -24,18 +24,19 @@ from sqlalchemy.orm import Session
 from .. import models
 from ..census_caps import capped
 from ..observations import comparison_baseline_years
-from . import store
 from .corpus import _fmt
 from .embeddings import get_embedder
 from .llm import SYSTEM_PROMPT, ExtractiveLLM, get_llm
 from .numeric_check import ungrounded_numbers
-from .query_router import Intent, ReportingWindow, asks_for_reason, reporting_window, route
+from .query_router import (
+    Intent,
+    ReportingWindow,
+    asks_for_reason,
+    reporting_window,
+    route,
+)
+from .retrieval import retrieve
 from .resolver import resolve_question_places, strip_places
-
-# Below this cosine score the retrieved context is treated as irrelevant and
-# the endpoint refuses rather than generating. Tuned against the eval set in
-# tests/test_retrieval_eval.py.
-MIN_RETRIEVAL_SCORE = 0.12
 
 logger = logging.getLogger(__name__)
 
@@ -94,8 +95,14 @@ def _refusal(question: str, reason: str, db: Session, suggestions: list[str] | N
 # closest to it.
 UNTRACKED_EXPLANATIONS = {
     "crime": ("crime", "What is the poverty rate in {place}?"),
-    "building permits": ("building permits", "What is the median home value in {place}?"),
-    "transit ridership": ("transit ridership", "What share of workers commute by transit in {place}?"),
+    "building permits": (
+        "building permits",
+        "What is the median home value in {place}?",
+    ),
+    "transit ridership": (
+        "transit ridership",
+        "What share of workers commute by transit in {place}?",
+    ),
 }
 
 
@@ -227,7 +234,12 @@ def _answer_lookup(db: Session, question: str, places, metric_keys, window: Repo
         )
     note = _provenance_note(provenances).strip()
     if note:
-        findings.append({"text": note, "citation_ids": [citation["chunk_id"] for citation in citations]})
+        findings.append(
+            {
+                "text": note,
+                "citation_ids": [citation["chunk_id"] for citation in citations],
+            }
+        )
     answer = " ".join(finding["text"] for finding in findings)
     return {
         "question": question,
@@ -415,97 +427,28 @@ def _cost_clarification(places, window, topic):
     }
 
 
-def _retrieve(db, question, places, intent, embedder, categories=None):
-    """Retrieve with guaranteed coverage of every named place.
-
-    A single global top-k fails on comparative questions. Asking why Camden
-    differs from Jersey City can fill every slot with methodology notes and
-    crowd out the municipal fact cards entirely, so the answer ends up
-    explaining the method without ever mentioning either place.
-
-    So slots are reserved per place: each named municipality contributes its
-    own best chunks, and the remainder is filled from the unfiltered pool for
-    the general context (methodology, definitions, caveats).
-    """
-    query_vec = embedder.embed([question])[0]
-
-    # A methodology question with no place named should not pull municipal
-    # fact cards at all. They add noise and drag simulated provenance onto an
-    # answer that is purely about how the system works.
-    if intent is Intent.METHODOLOGY and not places:
-        return store.search(db, query_vec, top_k=3, kinds=["methodology"], query_text=question)
-
-    if not places:
-        return store.search(db, query_vec, top_k=4, query_text=question)
-
-    hits, seen = [], set()
-    # Fewer, better chunks. Six fact cards produced answers nobody finished
-    # reading, and the extra context did not improve them.
-    per_place = 2 if len(places) > 1 else 3
-    for place in places:
-        for hit in store.search(
-            db, query_vec, top_k=per_place, fips_filter=[place.fips], kinds=["fact_card"], query_text=question
-        ):
-            if hit.row.chunk_id not in seen:
-                seen.add(hit.row.chunk_id)
-                hits.append(hit)
-
-    # Methodology only for questions that actually ask for a reason. An
-    # overview request ("tell me about housing in Montclair") wants figures,
-    # and a methodology chunk just adds a sentence about Census geography
-    # that has nothing to do with the answer.
-    if asks_for_reason(question):
-        for hit in store.search(db, query_vec, top_k=1, kinds=["methodology"], query_text=question):
-            if hit.row.chunk_id not in seen:
-                seen.add(hit.row.chunk_id)
-                hits.append(hit)
-
-    if categories:
-        # "Tell me about housing" should not answer with employment figures.
-        wanted = set(categories)
-        filtered = [h for h in hits if h.row.kind != "fact_card" or h.row.category in wanted]
-        if any(h.row.kind == "fact_card" for h in filtered):
-            hits = filtered
-
-    return sorted(hits, key=lambda h: h.score, reverse=True)
-
-
-def _answer_via_retrieval(db, question, places, intent, embedder, llm, categories=None) -> dict:
-    fips_filter = [p.fips for p in places]
-    hits = _retrieve(db, question, places, intent, embedder, categories)
-
+def _answer_via_retrieval(
+    db, question, places, intent, embedder, llm, categories=None, *, period=None
+) -> dict:
+    topic = strip_places(question, places)
+    hits, has_methodology = retrieve(db, question, topic, places, embedder, categories, period)
     if not hits:
-        return _refusal(question, "Nothing relevant found in the indexed data.", db)
-
-    # The floor is checked against the single best hit, not applied to every
-    # chunk. Fact cards and methodology documents have very different score
-    # distributions -- cards are mostly numbers and labels, documents are
-    # prose -- so one global cutoff prunes every card and leaves an answer
-    # that explains the methodology without ever mentioning the place asked
-    # about. The floor's job is to catch questions nothing in the corpus
-    # addresses, and the best hit is the right signal for that.
-    if max(h.score for h in hits) < MIN_RETRIEVAL_SCORE:
-        return _refusal(question, "Nothing relevant found in the indexed data.", db)
-
-    # Place-scoped chunks were selected by an explicit FIPS filter, so their
-    # topical relevance is established by metadata rather than by cosine
-    # score. Keep them. Prune only unfiltered chunks that fall below the floor.
-    hits = [h for h in hits if h.row.fips in fips_filter or h.score >= MIN_RETRIEVAL_SCORE]
-
-    # If the question named a place, at least one hit must actually be about
-    # that place. Methodology docs alone are not grounds to answer a
-    # place-specific question.
-    if places and not any(h.row.fips in fips_filter for h in hits):
         return _refusal(
             question,
-            f"No indexed records for {places[0].name} cover that topic.",
+            "Nothing relevant found in the indexed data for that question.",
             db,
-            suggestions=[
-                f"Tell me about housing in {places[0].name}",
-                f"What is the population of {places[0].name}?",
-            ],
         )
 
+    covered = {hit.row.fips for hit in hits if hit.row.fips}
+    missing = [place.name for place in places if place.fips not in covered]
+    if missing and (covered or not has_methodology):
+        window = f" in {period}" if period is not None else ""
+        return _refusal(
+            question,
+            f"No indexed observations for {', '.join(missing)} cover that topic{window}.",
+            db,
+        )
+    causal_limit = asks_for_reason(question) and not has_methodology
     ordered = hits
     if intent is Intent.EXPLANATORY:
         # Put methodology ahead of municipal figures. A "why" question wants
@@ -550,6 +493,11 @@ def _answer_via_retrieval(db, question, places, intent, embedder, llm, categorie
         numeric_check = NUMERIC_FAILED_FALLBACK
     else:
         numeric_check = NUMERIC_PASSED
+
+    if causal_limit:
+        answer += (
+            " CivicLens can report the observed figures, but this evidence cannot establish their cause."
+        )
 
     provenances = {h.row.provenance for h in hits} - {"n/a"}
     if "simulated" in provenances and "simulated" not in answer.lower():
@@ -622,7 +570,11 @@ def answer_question(db: Session, question: str, embedder=None, llm=None) -> dict
 
     window = reporting_window(question)
     if window is None:
-        return _refusal(question, "Ask about one reporting year or two endpoints for a reporting window.", db)
+        return _refusal(
+            question,
+            "Ask about one reporting year or two endpoints for a reporting window.",
+            db,
+        )
     if routed.intent is Intent.LOOKUP:
         return _answer_lookup(db, question, places, routed.metric_keys, window)
     if routed.intent is Intent.COMPARE:
