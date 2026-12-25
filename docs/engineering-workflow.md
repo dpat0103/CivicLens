@@ -7,7 +7,7 @@
 3. Keep implementation and verification distinct on substantial changes. Assign small areas of ownership and get independent engineering, QA, and security or product review when appropriate. Record what reviewers actually checked. Attribute human decisions and agent assistance accurately.
 4. Inspect the full diff and run the relevant pinned checks. Open a draft PR linked to the issue. Include the problem, decisions, verification with actual results, data or deployment steps, known failures, and any remaining limits. Update the draft as the work changes.
 5. For visible or interactive changes, include screenshots when they help reviewers check the outcome. Show the relevant page and state, use before and after when the appearance changes, and note the viewport when layout matters. Keep screenshots free of private data. Add browser or network evidence when an image alone cannot establish the behavior.
-6. Have the owner review substantive changes, production data updates, infrastructure changes, and release plans. The owner decides when to merge and deploy. After an authorized release, verify the public user journey and retain the rollback path.
+6. Have the owner review production data updates, infrastructure changes, and release plans. Assistants may merge other finished pull requests for the owner once CI and an independent review pass. The owner decides on releases and on any deployment other than the automatic one that follows a merge. After an authorized release, verify the public user journey and retain the rollback path.
 
 Use `Fixes #N` when merging the PR completes every applicable acceptance check. Use `Part of #N` for staged work. A review by an agent is recorded as agent review.
 
