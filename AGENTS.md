@@ -4,10 +4,10 @@ CivicLens profiles and compares New Jersey municipalities using published Census
 
 ## Ownership and GitHub
 
-- Dhruv owns product goals, acceptance criteria, data methods, architecture, infrastructure and spending, production data, and merge and release decisions. Explain tradeoffs when a decision is needed.
+- Dhruv owns product goals, acceptance criteria, data methods, architecture, infrastructure and spending, production data, and release decisions. Assistants may merge finished pull requests for the owner under section 6 of the shared standards below. Explain tradeoffs when a decision is needed.
 - Follow the [engineering workflow](docs/engineering-workflow.md). Use focused issues, commits, and pull requests for tracked changes. Verify the authorized Git and GitHub identity before committing or publishing.
 - For substantial changes, use bounded tasks and independent engineering, QA, and product or security review as relevant. Tell reviewers what was actually checked and record human decisions and agent assistance accurately. A draft PR is a request for review.
-- Preserve existing work in the checkout and keep substantive changes in an isolated branch. Verify the diff and pinned checks before publishing. Obtain owner review before merging or deploying substantive changes or changing production data.
+- Preserve existing work in the checkout and keep substantive changes in an isolated branch. Verify the diff and pinned checks before publishing. Obtain owner approval before changing production data, or before any deployment other than the automatic one that follows a merge.
 
 ## Data and application behavior
 
