@@ -46,7 +46,26 @@ def test_neighbours_share_an_edge_that_is_not_part_of_the_outline():
     assert data["height"] == 1200
     assert set(data["towns"]) == {"a", "b"}
     assert all(path.startswith("M") and path.endswith("z") for path in data["towns"].values())
-    # Seven edges surround the pair of towns; each town alone has four.
+    # The pair has seven distinct edges: one shared, six around the outside.
     outline = data["outline"]
     steps = sum(len(line.split("l")[1].split()) // 2 for line in outline.split("M")[1:])
     assert steps == 6
+
+
+def outline_edges(data: dict) -> int:
+    lines = data["outline"].split("M")[1:]
+    return sum(len(line.split("l")[1].split()) // 2 for line in lines)
+
+
+def test_an_edge_folded_back_by_rounding_stays_in_the_outline():
+    # An inlet narrower than the grid retraces the western edge twice more.
+    ring = [(-75, 40), (-75, 41), (-75, 40), (-75, 41), (-74, 41), (-74, 40), (-75, 40)]
+
+    assert outline_edges(build_map({"a": [ring]})) == 4
+
+
+def test_a_town_too_small_for_the_grid_stops_the_export():
+    speck = [(-75, 40), (-75, 40.00001), (-74.99999, 40), (-75, 40)]
+
+    with pytest.raises(ValueError, match="speck"):
+        build_map({"big": [square(-74)], "speck": [speck]})

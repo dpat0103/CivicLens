@@ -229,7 +229,12 @@ export default function RankingsView({
         </p>
       )}
 
-      {!countyScope && <TownMap rows={rows} county={activeCounty} title={title} format={format} />}
+      {!countyScope && <TownMap
+        rows={rows}
+        county={activeCounty}
+        title={perResident ? `${title} per 1,000 residents` : title}
+        format={format}
+      />}
 
       <div className="mt-9 mb-4 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="serif text-2xl font-semibold tracking-tight text-ink sm:text-3xl">

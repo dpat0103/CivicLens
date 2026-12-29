@@ -3,18 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { RankingRow } from "@/lib/api";
+import { quantileBreaks } from "@/lib/quantiles";
 
 type MapData = { width: number; height: number; outline: string; towns: Record<string, string> };
 
 const COLORS = [1, 2, 3, 4, 5].map((n) => `var(--seq-${n})`);
 const NO_VALUE = "var(--rule)";
-
-/** Upper bounds that put about a fifth of the towns in each class. Ties can merge classes. */
-function quantileBreaks(values: number[]) {
-  const sorted = [...values].sort((a, b) => a - b);
-  const breaks = [1, 2, 3, 4].map((n) => sorted[Math.ceil((n * sorted.length) / 5) - 1]);
-  return [...new Set(breaks)].filter((value) => value < sorted[sorted.length - 1]);
-}
 
 export default function TownMap({
   rows,
@@ -29,26 +23,35 @@ export default function TownMap({
 }) {
   const router = useRouter();
   const [map, setMap] = useState<MapData | null>(null);
+  const [failed, setFailed] = useState(false);
 
   // The shapes are large and only this figure needs them, so they load separately.
   useEffect(() => {
     let current = true;
-    import("@/data/town-map.json").then((module) => {
-      if (current) setMap(module.default as MapData);
-    });
+    import("@/data/town-map.json")
+      .then((module) => {
+        if (current) setMap(module.default as MapData);
+      })
+      // A redeploy can remove the old chunk while the page is still open.
+      .catch(() => {
+        if (current) setFailed(true);
+      });
     return () => {
       current = false;
     };
   }, []);
 
   const byFips = useMemo(() => new Map(rows.map((row) => [row.fips, row])), [rows]);
-  const breaks = useMemo(() => quantileBreaks(rows.map((row) => row.compared_value)), [rows]);
+  // Bounds that print the same, such as rounded rates, would label two classes alike.
+  const breaks = quantileBreaks(rows.map((row) => row.compared_value)).filter(
+    (bound, i, all) => i === 0 || format(bound) !== format(all[i - 1]),
+  );
   const color = (value: number) => {
     const index = breaks.filter((bound) => value > bound).length;
     return COLORS[breaks.length ? Math.round((index * (COLORS.length - 1)) / breaks.length) : 2];
   };
 
-  if (!rows.length) return null;
+  if (!rows.length || failed) return null;
 
   const legend = breaks.length
     ? [
@@ -70,7 +73,7 @@ export default function TownMap({
             viewBox={`-4 -4 ${map.width + 8} ${map.height + 8}`}
             className="max-h-[36rem] w-full"
             role="img"
-            aria-label={`Map of New Jersey towns shaded by ${title}. The table below lists every value.`}
+            aria-label={`Map of New Jersey towns shaded by ${title}. The table below lists the values.`}
           >
             {Object.entries(map.towns).map(([fips, shape]) => {
               const row = byFips.get(fips);
@@ -96,8 +99,9 @@ export default function TownMap({
       </div>
       <figcaption>
         <p className="eyebrow">Map</p>
+        <p className="mt-1 font-semibold text-ink">{title}</p>
         <p className="mt-1 text-sm text-ink-muted">
-          Each shade holds about a fifth of the towns statewide. Select a town to open its report.
+          Shades aim to hold a fifth of the towns statewide; tied values share one. Select a town to open its report.
         </p>
         <ul className="tabular mt-4 space-y-2 text-sm">
           {[...legend, ...(missing ? [{ label: "Not reported", fill: NO_VALUE }] : [])].map((item) => (

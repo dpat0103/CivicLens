@@ -56,11 +56,15 @@ def path(points: list[tuple[int, int]], closed: bool) -> str:
 
 
 def outline(rings: list[list[tuple[int, int]]]) -> str:
-    """The border of the whole area: every edge that only one ring uses."""
+    """The border of the whole area: every edge used an odd number of times.
+
+    Neighbours use a shared edge twice. Rounding can fold a narrow inlet onto a
+    border edge, which then counts three times and is still part of the border.
+    """
     edges = Counter(tuple(sorted((a, b))) for ring in rings for a, b in zip(ring, ring[1:] + ring[:1]))
     neighbours = defaultdict(list)
     for (a, b), uses in sorted(edges.items()):
-        if uses == 1:
+        if uses % 2:
             neighbours[a].append(b)
             neighbours[b].append(a)
     lines = []

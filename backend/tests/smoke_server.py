@@ -40,6 +40,23 @@ def main():
                         source_url="https://www.census.gov/",
                     )
                 )
+        # Construction counts are ranked per resident, which the map has to label.
+        for name, units in (("Montclair", 80), ("Bloomfield", 200)):
+            town = db.query(Location).filter(Location.name == name).one()
+            db.add(
+                Metric(
+                    location_id=town.id,
+                    period=2023,
+                    value=units,
+                    unit="count",
+                    metric_key="housing_units_authorized",
+                    label="Housing Units Authorized",
+                    category="housing",
+                    provenance="measured",
+                    source="DCA fixture",
+                    source_url="https://www.nj.gov/dca/",
+                )
+            )
         # Two towns at the Census income cap, published as 250001 for "$250,000 or more".
         for town in db.query(Location).filter(Location.fips.in_(["3402160900", "3402777180"])):
             db.query(Metric).filter(

@@ -62,3 +62,13 @@ test("countywide indicators have no town map", async ({ page }) => {
   await expect(page.getByRole("columnheader", { name: "County" })).toBeVisible();
   await expect(page.getByRole("img", { name: /Map of New Jersey towns/ })).toHaveCount(0);
 });
+
+test("a per-resident map names its unit and lists its classes", async ({ page }) => {
+  await page.goto("/rankings?metric=housing_units_authorized");
+  const map = page.getByRole("img", { name: /Map of New Jersey towns/ });
+  await expect(map).toHaveAttribute("aria-label", /per 1,000 residents/);
+  const figure = page.getByRole("figure").filter({ has: map });
+  await expect(figure.getByText(/per 1,000 residents/)).toBeVisible();
+  await expect(figure.getByRole("listitem").filter({ hasText: "or less" })).toHaveCount(1);
+  await expect(figure.getByRole("listitem").filter({ hasText: /^Over [\d.]+$/ })).toHaveCount(1);
+});
