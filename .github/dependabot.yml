@@ -21,8 +21,8 @@ updates:
       frontend:
         update-types: [minor, patch]
     ignore:
-      # eslint-config-next requires TypeScript below 6.1. Revisit when Next
-      # supports TypeScript 7.
+      # eslint-config-next requires TypeScript below 6.1. Majors, including 6,
+      # are deferred until Next supports TypeScript 7.
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
       # Node's types follow the runtime (engines.node), not the newest Node.
