@@ -18,7 +18,7 @@ CivicLens profiles and compares New Jersey municipalities using published Census
 
 ## Verification
 
-Run backend Ruff and pytest with the pinned development dependencies on Python 3.12. Run frontend npm CI, lint, production build, and Playwright with Node 20. Follow the commands and browser setup in the [engineering workflow](docs/engineering-workflow.md) and current [CI workflow](.github/workflows/ci.yml).
+Run backend Ruff and pytest with the pinned development dependencies on Python 3.12. Run frontend npm CI, lint, production build, and Playwright with Node 24. Follow the commands and browser setup in the [engineering workflow](docs/engineering-workflow.md) and current [CI workflow](.github/workflows/ci.yml).
 
 <!-- standards:start v1.1.0 | synced from dpat0103/.github; edit STANDARDS.md there, not here -->
 
