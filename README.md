@@ -8,14 +8,14 @@ CivicLens helps residents see how their New Jersey town is changing and compare 
 
 [Open CivicLens](https://civic-lens-khaki.vercel.app) · [Compare Montclair and Bloomfield](https://civic-lens-khaki.vercel.app/compare?fips=3401347500&fips=3401306260) · [CI](https://github.com/dpat0103/CivicLens/actions/workflows/ci.yml)
 
-![CivicLens in six screens: the home page, Montclair's town report, statewide rankings with the town map, and a Montclair and Bloomfield comparison](docs/images/demo.gif)
+![Six frames of CivicLens: the home page, Montclair's town report, statewide rankings with the town map, and a Montclair and Bloomfield comparison](docs/images/demo.gif)
 
 *Recorded from a local build reading the published data.*
 
 ## What residents can see
 
 - **Town reports** that rank every figure against all New Jersey towns, with the county and state medians, a rent-versus-income summary and a trend line per indicator.
-- **Rankings** of all 564 towns on any indicator, with a shaded town map, filterable by county and downloadable as CSV. Countywide labour figures rank the 21 counties; construction ranks per 1,000 residents.
+- **Rankings** of all 564 towns on any indicator, filterable by county and downloadable as CSV, with a shaded map for town-level indicators. Countywide labour figures rank the 21 counties; construction ranks per 1,000 residents.
 - **Comparisons** of up to six towns on matched reporting periods, with a shared baseline when every town has one.
 - **Ask**, for source-backed lookups, comparisons and methodology questions. Questions outside the data get a refusal.
 
