@@ -3,7 +3,7 @@
 ## Issues, branches, and pull requests
 
 1. Track user-visible changes, bugs, and substantive engineering work in a focused GitHub issue. Capture the observed problem, expected behavior, acceptance checks, and decisions the owner needs to make. Link the related issue when the work is already tracked.
-2. Check the branch and working tree before editing. Preserve unrelated work and use a focused `codex/` branch for agent-assisted changes. Verify the authorized Git author and authenticated GitHub account before creating commits or publishing.
+2. Check the branch and working tree before editing. Preserve unrelated work and use a short-lived `<type>/<issue-number>-<slug>` branch, as section 4 of the standards in [AGENTS.md](../AGENTS.md) describes. Verify the authorized Git author and authenticated GitHub account before creating commits or publishing.
 3. Keep implementation and verification distinct on substantial changes. Assign small areas of ownership and get independent engineering, QA, and security or product review when appropriate. Record what reviewers actually checked. Attribute human decisions and agent assistance accurately.
 4. Inspect the full diff and run the relevant pinned checks. Open a draft PR linked to the issue. Include the problem, decisions, verification with actual results, data or deployment steps, known failures, and any remaining limits. Update the draft as the work changes.
 5. For visible or interactive changes, include screenshots when they help reviewers check the outcome. Show the relevant page and state, use before and after when the appearance changes, and note the viewport when layout matters. Keep screenshots free of private data. Add browser or network evidence when an image alone cannot establish the behavior.
