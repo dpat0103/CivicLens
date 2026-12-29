@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import Histogram, { valueColor } from "@/components/Histogram";
 import { Icon } from "@/components/Icon";
+import TownMap from "@/components/TownMap";
 import { buttonClass, inputClass } from "@/components/ui";
 import type { MetricInfo, Rankings } from "@/lib/api";
 import { formatValue } from "@/lib/format";
@@ -227,6 +228,8 @@ export default function RankingsView({
           {CAP_NOTE} The chart and bars exclude towns at Census limits.
         </p>
       )}
+
+      {!countyScope && <TownMap rows={rows} county={activeCounty} title={title} format={format} />}
 
       <div className="mt-9 mb-4 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="serif text-2xl font-semibold tracking-tight text-ink sm:text-3xl">

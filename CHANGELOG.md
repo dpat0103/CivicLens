@@ -8,6 +8,7 @@ official sources and are noted where a change needs one.
 ## [Unreleased]
 
 ### Added
+- A town map on Rankings, shaded in fifths, and a locator map on each town report (#35).
 - Town pages, the Towns list and shared comparisons are rendered on the
   server, with page titles, social cards for town reports, a sitemap and
   robots.txt (#46).

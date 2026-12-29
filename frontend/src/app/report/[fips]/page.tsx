@@ -7,6 +7,7 @@ import AskPanel from "@/components/AskPanel";
 import IndicatorRow from "@/components/IndicatorRow";
 import RentIncomeChart from "@/components/RentIncomeChart";
 import SectionTabs from "@/components/SectionTabs";
+import TownLocator from "@/components/TownLocator";
 import { Callout, Container, SectionHeading, buttonClass } from "@/components/ui";
 import { getAreaReport, ApiError, type AreaReport, type MetricSeries } from "@/lib/api";
 import { formatPct } from "@/lib/format";
@@ -135,6 +136,7 @@ export default async function ReportPage({ params }: PageProps<"/report/[fips]">
               </h1>
               <p className="mt-2 text-ink-muted">{location.county} County, New Jersey</p>
             </div>
+            <TownLocator fips={location.fips} name={location.name} />
             <div className="flex flex-wrap gap-2">
               <Link href={`/compare?fips=${location.fips}`} className={buttonClass.primary}>
                 <Icon name="compare" /> Compare with another town
