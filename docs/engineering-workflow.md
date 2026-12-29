@@ -26,7 +26,7 @@ python -m pytest -q
 
 The two documented offline retrieval failures are expected. Investigate unexpected failures and unexpected passes.
 
-From `frontend/` with Node 20:
+From `frontend/` with Node 24:
 
 ```sh
 npm ci
