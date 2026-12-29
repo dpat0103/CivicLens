@@ -27,6 +27,7 @@ official sources and are noted where a change needs one.
   API wakes. `GET /locations?fips=` restores a link in one small request (#27).
 
 ### Changed
+- CI and the Vercel build run on Node 24, since Node 20 is past end of life (#57).
 - Ask presents sources beside findings and supports county clarification and editable reporting-year follow-ups (#68).
 - Ask can fall back to lexical retrieval when a hosted embedding provider or its index is unavailable (#21).
 - Ask links findings to verified records and serves straightforward lookups when the retrieval index is unavailable (#67).
