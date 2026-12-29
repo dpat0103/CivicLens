@@ -3,10 +3,8 @@ Embedding providers.
 
 Design note
 -----------
-Render's free tier caps at 512MB of RAM, which rules out running a local
-sentence-transformers model (torch alone blows the ceiling). So production
-uses a hosted embeddings API, and everything sits behind a small protocol
-so the provider is a config change rather than a code change.
+The hashing embedder needs no credentials. Hosted providers can be
+evaluated against it using the same retrieval interface.
 
 `HashingEmbedder` is a real, deterministic, dependency-free embedder used
 for tests and CI. It lets the whole retrieval pipeline be exercised without
@@ -35,6 +33,26 @@ class EmbeddingProvider(Protocol):
     def embed(self, texts: list[str]) -> np.ndarray:
         """Return an (n, dim) L2-normalized float32 array."""
         ...
+
+
+def embedding_identity(embedder: EmbeddingProvider) -> str:
+    """Identify the model space in an existing index without requiring a migration."""
+    provider = type(embedder).__name__
+    model = getattr(embedder, "model", None)
+    if not model:
+        return provider
+    digest = hashlib.blake2s(model.encode("utf-8"), digest_size=5).hexdigest()
+    return f"{provider}:{digest}"
+
+
+def normalized_vectors(vectors, count: int, dim: int) -> np.ndarray:
+    matrix = np.asarray(vectors, dtype=np.float32)
+    if matrix.shape != (count, dim) or not np.isfinite(matrix).all():
+        raise ValueError("Unexpected embedding dimensions or non-finite values")
+    norms = np.linalg.norm(matrix, axis=1)
+    if not np.isfinite(norms).all() or (norms == 0).any():
+        raise ValueError("Invalid embedding magnitude")
+    return (matrix / norms[:, None]).astype(np.float32)
 
 
 def _l2_normalize(mat: np.ndarray) -> np.ndarray:
@@ -91,14 +109,18 @@ class _HttpEmbedder:
     model: str = ""
     dim: int = 0
 
-    def __init__(self, api_key: str, model: str | None = None):
+    def __init__(self, api_key: str, model: str | None = None, dim: int | None = None):
         if not api_key:
             raise ValueError(f"{type(self).__name__} requires an API key")
         self.api_key = api_key
         if model:
             self.model = model
+        if dim is not None:
+            if dim <= 0:
+                raise ValueError("Embedding dimension must be positive")
+            self.dim = dim
 
-    def _payload(self, texts: list[str]) -> dict:
+    def _payload(self, texts: list[str], *, query: bool) -> dict:
         raise NotImplementedError
 
     def _headers(self) -> dict:
@@ -108,6 +130,12 @@ class _HttpEmbedder:
         raise NotImplementedError
 
     def embed(self, texts: list[str]) -> np.ndarray:
+        return self._embed(texts, query=False)
+
+    def embed_query(self, text: str) -> np.ndarray:
+        return self._embed([text], query=True)
+
+    def _embed(self, texts: list[str], *, query: bool) -> np.ndarray:
         import requests
 
         vectors: list[list[float]] = []
@@ -118,12 +146,12 @@ class _HttpEmbedder:
             resp = requests.post(
                 self.endpoint,
                 headers=self._headers(),
-                json=self._payload(batch),
-                timeout=60,
+                json=self._payload(batch, query=query),
+                timeout=8 if query else 60,
             )
             resp.raise_for_status()
             vectors.extend(self._parse(resp.json()))
-        return _l2_normalize(np.array(vectors, dtype=np.float32))
+        return normalized_vectors(vectors, len(texts), self.dim)
 
 
 class VoyageEmbedder(_HttpEmbedder):
@@ -134,8 +162,8 @@ class VoyageEmbedder(_HttpEmbedder):
     def _headers(self) -> dict:
         return {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
 
-    def _payload(self, texts: list[str]) -> dict:
-        return {"model": self.model, "input": texts, "input_type": "document"}
+    def _payload(self, texts: list[str], *, query: bool) -> dict:
+        return {"model": self.model, "input": texts, "input_type": "query" if query else "document"}
 
     def _parse(self, data: dict) -> list[list[float]]:
         return [item["embedding"] for item in sorted(data["data"], key=lambda d: d["index"])]
@@ -149,7 +177,7 @@ class OpenAIEmbedder(_HttpEmbedder):
     def _headers(self) -> dict:
         return {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
 
-    def _payload(self, texts: list[str]) -> dict:
+    def _payload(self, texts: list[str], *, query: bool) -> dict:
         return {"model": self.model, "input": texts}
 
     def _parse(self, data: dict) -> list[list[float]]:
@@ -160,10 +188,15 @@ def get_embedder() -> EmbeddingProvider:
     """Resolve the provider from EMBEDDING_PROVIDER. Defaults to the offline
     hashing embedder so the app boots with zero configuration."""
     provider = os.getenv("EMBEDDING_PROVIDER", "hashing").lower()
+    dim = os.getenv("EMBEDDING_DIMENSION")
     if provider == "voyage":
-        return VoyageEmbedder(os.getenv("VOYAGE_API_KEY", ""))
+        return VoyageEmbedder(
+            os.getenv("VOYAGE_API_KEY", ""), os.getenv("VOYAGE_EMBEDDING_MODEL"), int(dim) if dim else None
+        )
     if provider == "openai":
-        return OpenAIEmbedder(os.getenv("OPENAI_API_KEY", ""))
+        return OpenAIEmbedder(
+            os.getenv("OPENAI_API_KEY", ""), os.getenv("OPENAI_EMBEDDING_MODEL"), int(dim) if dim else None
+        )
     if provider == "hashing":
         return HashingEmbedder()
     raise ValueError(f"Unknown EMBEDDING_PROVIDER '{provider}'")

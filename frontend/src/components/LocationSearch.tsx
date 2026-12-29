@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { listLocations, type Location } from "@/lib/api";
-import { inputClass } from "@/components/ui";
+import type { Location } from "@/lib/api";
+import { townLocations } from "@/lib/town-catalog";
+import { Icon } from "@/components/Icon";
 
 type Props = {
   /** "navigate" opens the town's report; "select" passes it to onSelect. */
@@ -22,41 +23,20 @@ export default function LocationSearch({
 }: Props) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Location[]>([]);
-  // Loading derives from this instead of a state set inside the effect.
-  const [resultsFor, setResultsFor] = useState("");
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
 
-  const trimmed = query.trim();
-  const active = trimmed.length >= 2;
-  const loading = active && resultsFor !== trimmed;
+  const normalized = query.trim().toLowerCase();
+  const active = normalized.length >= 2;
   const listOpen = open && active;
-
-  useEffect(() => {
-    if (!active) return;
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      listLocations(trimmed)
-        .then((rows) => {
-          if (cancelled) return;
-          setResults(rows.slice(0, 20));
-          setResultsFor(trimmed);
-          setHighlighted(0);
-          setOpen(true);
-        })
-        .catch(() => {
-          if (cancelled) return;
-          setResults([]);
-          setResultsFor(trimmed);
-        });
-    }, 180);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [active, trimmed]);
+  const visible = listOpen
+    ? townLocations.filter((town) =>
+      !exclude.includes(town.fips) &&
+      [town.name, town.state, town.fips].some((value) => value?.toLowerCase().includes(normalized)),
+    ).slice(0, 8)
+    : [];
 
   useEffect(() => {
     function onClick(e: MouseEvent) {
@@ -66,8 +46,11 @@ export default function LocationSearch({
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
-  // Filtered at render: `exclude` is a new array each render, so an effect on it would loop.
-  const visible = results.filter((r) => !exclude.includes(r.fips)).slice(0, 8);
+  useEffect(() => {
+    if (listOpen) {
+      containerRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+    }
+  }, [listOpen, highlighted]);
 
   function go(loc: Location) {
     setOpen(false);
@@ -80,6 +63,14 @@ export default function LocationSearch({
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Escape") {
+      setOpen(false);
+      return;
+    }
+    if (e.key === "ArrowDown" && !listOpen) {
+      setOpen(true);
+      return;
+    }
     if (!listOpen || visible.length === 0) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -92,8 +83,6 @@ export default function LocationSearch({
       // The highlight can point past the end after a town is excluded.
       const choice = visible[highlighted] ?? visible[0];
       if (choice) go(choice);
-    } else if (e.key === "Escape") {
-      setOpen(false);
     }
   }
 
@@ -102,33 +91,38 @@ export default function LocationSearch({
       <label htmlFor="municipality-search" className="sr-only">
         Search for a town
       </label>
-      <svg
-        aria-hidden="true"
-        width="16"
-        height="16"
-        viewBox="0 0 16 16"
-        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint"
-      >
-        <circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-        <path d="M11 11l3.5 3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      </svg>
+      <Icon name="search" size={22} className="pointer-events-none absolute top-1/2 left-5 -translate-y-1/2 text-accent" />
       <input
+        ref={input}
         id="municipality-search"
+        autoComplete="off"
         type="text"
         role="combobox"
         aria-expanded={listOpen}
-        aria-controls="municipality-results"
+        aria-controls={listOpen ? "municipality-results" : undefined}
+        aria-activedescendant={listOpen && visible[highlighted] ? `option-${visible[highlighted].fips}` : undefined}
         aria-autocomplete="list"
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => { setQuery(e.target.value); setHighlighted(0); setOpen(true); }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
         placeholder={placeholder}
-        className={`${inputClass} py-3 pl-10 text-base`}
+        className={`w-full rounded-2xl border border-rule-strong bg-surface py-[1.1rem] pl-14 text-base text-ink shadow-[0_5px_18px_#14332a12] placeholder:text-ink-faint focus:border-accent ${mode === "navigate" ? "pr-16" : "pr-4"}`}
       />
-
-      {loading && !listOpen && (
-        <p className="absolute right-4 top-1/2 -translate-y-1/2 text-sm text-ink-faint">
-          Searching…
+      {mode === "navigate" && (
+        <button type="button" className="absolute top-1/2 right-2 flex size-11 -translate-y-1/2 items-center justify-center rounded-xl bg-accent text-white hover:bg-accent-strong"
+          aria-label="Search towns" onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            if (listOpen && visible[highlighted]) go(visible[highlighted]);
+            else { input.current?.focus(); setOpen(true); }
+          }}>
+          <Icon name="arrow" size={22} />
+        </button>
+      )}
+      {open && !active && (
+        <p role="status" className="absolute z-30 mt-1 w-full rounded-xl bg-surface px-5 py-3 text-sm text-ink-muted shadow-lg">
+          Type at least two letters to find a town.
         </p>
       )}
 
@@ -136,7 +130,7 @@ export default function LocationSearch({
         <ul
           id="municipality-results"
           role="listbox"
-          className="absolute z-30 mt-1 w-full overflow-hidden rounded-sm border border-rule bg-surface shadow-lg shadow-ink/5"
+          className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-rule bg-surface shadow-lg shadow-ink/5"
         >
           {visible.length === 0 && (
             <li className="px-4 py-3 text-sm text-ink-muted">
@@ -144,8 +138,10 @@ export default function LocationSearch({
             </li>
           )}
           {visible.map((loc, i) => (
-            <li key={loc.fips} role="option" aria-selected={i === highlighted}>
+            <li key={loc.fips} id={`option-${loc.fips}`} role="option" aria-selected={i === highlighted}>
               <button
+                tabIndex={-1}
+                onMouseDown={(e) => e.preventDefault()}
                 onMouseEnter={() => setHighlighted(i)}
                 onClick={() => go(loc)}
                 className={`flex w-full items-baseline justify-between gap-3 px-4 py-2.5 text-left text-sm ${

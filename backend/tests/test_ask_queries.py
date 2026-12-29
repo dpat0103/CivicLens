@@ -41,13 +41,12 @@ def _queries(db, send):
 @pytest.mark.parametrize(
     "question, intent, expected",
     [
-        # The router's empty-index check, the place snapshot signature and
-        # the corpus snapshot signature.
-        ("How are percent changes calculated?", "methodology", 3),
+        # The place and corpus snapshot signatures.
+        ("How are percent changes calculated?", "methodology", 2),
+        # Observations used in a finding are loaded in one additional query.
         ("Tell me about housing in Hoboken", "explanatory", 3),
-        # The empty-index check, the place snapshot signature, then one
-        # query for every requested series together.
-        ("What is the median rent and population in Montclair?", "lookup", 3),
+        # The place snapshot signature and one query for all requested series.
+        ("What is the median rent and population in Montclair?", "lookup", 2),
     ],
 )
 def test_a_question_costs_a_fixed_number_of_queries(indexed, question, intent, expected):

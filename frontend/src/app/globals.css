@@ -3,37 +3,32 @@
 /* Design tokens. Rationale and usage rules: docs/design.md. */
 
 :root {
-  --paper: #f6f7f9;
-  --surface: #ffffff;
-  --ink: #0f1c2b;
-  --ink-muted: #4b5b6c;
-  --ink-faint: #5f6d7d;
-  --rule: #e3e7ec;
-  --rule-strong: #c9d0d9;
-
-  --accent: #1a4f8b;
-  --accent-strong: #123a68;
-  --accent-soft: #eaf0f7;
-
-  /* Direction of change. Teal and rose separate under deuteranopia and
-     protanopia, where green and red do not. Always shown with a sign. */
-  --favourable: #0e6e62;
+  --paper: #faf9f4;
+  --surface: #fff;
+  --ink: #122f2b;
+  --ink-muted: #435952;
+  --ink-faint: #5a6b65;
+  --rule: #dce3dc;
+  --rule-strong: #b8c8c1;
+  --accent: #096754;
+  --accent-strong: #05473e;
+  --accent-soft: #e1f2e9;
+  --favourable: #086659;
   --unfavourable: #a23a55;
-  --neutral: #7b8794;
-
-  /* One-hue ramp for distributions and maps, light to dark. */
-  --seq-1: #dbe6f2;
-  --seq-2: #a9c3df;
-  --seq-3: #6f9bc8;
-  --seq-4: #3b70a8;
-  --seq-5: #1a4f8b;
-
-  /* Categorical chart series, checked for colour-vision separation. */
-  --series-1: #2f6db0;
-  --series-2: #c26a1b;
-
-  --flag: #8a5d0a;
-  --flag-soft: #fdf5e4;
+  --neutral: #61736e;
+  --seq-1: #257e80;
+  --seq-2: #67aa95;
+  --seq-3: #e7b84c;
+  --seq-4: #e68b45;
+  --seq-5: #c55431;
+  --series-1: #087564;
+  --series-2: #cb592b;
+  --series-3: #456bac;
+  --series-4: #ab750e;
+  --series-5: #8a559c;
+  --series-6: #b14365;
+  --flag: #825311;
+  --flag-soft: #fff3d9;
 }
 
 @theme inline {
@@ -60,6 +55,10 @@
   --color-seq-5: var(--seq-5);
   --color-series-1: var(--series-1);
   --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-4: var(--series-4);
+  --color-series-5: var(--series-5);
+  --color-series-6: var(--series-6);
   --color-flag: var(--flag);
   --color-flag-soft: var(--flag-soft);
 }
@@ -85,7 +84,7 @@ body {
   font-optical-sizing: auto;
 }
 
-.eyebrow {
+.eyebrow, .kicker {
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -93,7 +92,27 @@ body {
   color: var(--ink-faint);
 }
 
-:where(a, button, input, select, summary, [tabindex]):focus-visible {
+button:enabled, select, summary {
+  cursor: pointer;
+}
+
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  letter-spacing: .15em;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.kicker::before {
+  content: "";
+  width: 2rem;
+  height: 3px;
+  background: #e38239;
+}
+
+:where(a, button, input, select, summary, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 2px;
@@ -106,5 +125,36 @@ body {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+.landscape {
+  background: #fff8e9;
+  position: relative;
+}
+
+.landscape::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 36%;
+  background: url("/garden-state.webp") right top / cover no-repeat;
+  mask-image: linear-gradient(to right, transparent, #0002 13%, black 40%);
+}
+
+@media (48rem <= width < 73rem) {
+  .landscape::before {
+    mask-image: linear-gradient(to right, transparent 4%, #0002 24%, black 51%);
+  }
+}
+
+@media (width < 48rem) {
+  .landscape {
+    padding-bottom: clamp(11rem, 54vw, 23rem);
+  }
+  .landscape::before {
+    inset: auto 0 0;
+    height: clamp(14rem, 65vw, 29rem);
+    background-position: right 43%;
+    mask-image: linear-gradient(transparent, black 28%);
   }
 }

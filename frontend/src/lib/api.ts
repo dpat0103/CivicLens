@@ -202,12 +202,6 @@ export function listLocations(q?: string, options?: RequestOptions): Promise<Loc
   return request<Location[]>(`/locations${suffix}`, options);
 }
 
-/** Exactly these towns, for restoring a shared comparison link. */
-export function getLocationsByFips(fipsList: string[], options?: RequestOptions): Promise<Location[]> {
-  const params = fipsList.map((f) => `fips=${encodeURIComponent(f)}`).join("&");
-  return request<Location[]>(`/locations?${params}`, options);
-}
-
 export function getAreaReport(fips: string, options?: RequestOptions): Promise<AreaReport> {
   return request<AreaReport>(`/locations/${fips}/report`, options);
 }
@@ -220,9 +214,11 @@ export function getRankings(metricKey: string): Promise<Rankings> {
   return request<Rankings>(`/metrics/${encodeURIComponent(metricKey)}/rankings`);
 }
 
-export function compareLocations(fipsList: string[], options?: RequestOptions): Promise<CompareResponse> {
-  const params = fipsList.map((f) => `fips=${encodeURIComponent(f)}`).join("&");
-  return request<CompareResponse>(`/compare?${params}`, options);
+export async function getPublishedComparison(fips: string[], signal: AbortSignal): Promise<CompareResponse> {
+  const params = new URLSearchParams(fips.map((code) => ["fips", code]));
+  const response = await fetch(`/api/compare?${params}`, { signal });
+  if (!response.ok) throw await apiError(response);
+  return response.json();
 }
 
 export type AskIntent =
@@ -259,6 +255,8 @@ export interface RetrievalTrace {
   chunks: string[];
   top_score: number | null;
   generator: string | null;
+  ranking?: "hybrid" | "lexical" | null;
+  fallback_reason?: "provider_unavailable" | "invalid_selection" | null;
 }
 
 export interface ResolvedPlace {
@@ -276,6 +274,8 @@ export interface AskResponse {
   answer: string;
   grounded: boolean;
   citations: Citation[];
+  findings?: { text: string; citation_ids: string[] }[];
+  clarification?: { prompt: string; choices: { label: string; question: string }[] } | null;
   resolved_places: ResolvedPlace[];
   provenance: string;
   suggestions: string[];

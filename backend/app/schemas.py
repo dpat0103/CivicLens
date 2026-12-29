@@ -167,6 +167,10 @@ class RetrievalTrace(BaseModel):
     chunks: list[str] = []
     top_score: Optional[float] = None
     generator: Optional[str] = None
+    ranking: Optional[str] = None
+    fallback_reason: Optional[str] = None
+    evidence_ms: Optional[float] = None
+    selection_ms: Optional[float] = None
 
 
 class ResolvedPlaceOut(BaseModel):
@@ -178,6 +182,21 @@ class AskRequest(BaseModel):
     question: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_QUESTION_LENGTH)
     ]
+
+
+class AskFinding(BaseModel):
+    text: str
+    citation_ids: list[str]
+
+
+class AskClarificationChoice(BaseModel):
+    label: str
+    question: str
+
+
+class AskClarification(BaseModel):
+    prompt: str
+    choices: list[AskClarificationChoice]
 
 
 class AskResponse(BaseModel):
@@ -197,9 +216,13 @@ class AskResponse(BaseModel):
     # the retrieved records, "failed_fallback" when the model introduced one
     # that did not and the extractive answer was shown instead.
     numeric_check: str = "not_applicable"
+    findings: list[AskFinding] = []
+    clarification: AskClarification | None = None
 
 
 class CorpusStats(BaseModel):
     total_chunks: int
     by_kind: dict[str, int]
     embedding_provider: list[str]
+    embedding_index_id: list[str] = []
+    embedding_dim: list[int] = []

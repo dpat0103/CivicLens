@@ -13,7 +13,7 @@ export default function TrendChart({
   metricKey,
   unit,
   annual,
-  height = 64,
+  height = 76,
 }: {
   history: MetricPoint[];
   metricKey: string;
@@ -67,7 +67,7 @@ export default function TrendChart({
         </LineChart>
       </ResponsiveContainer>
       </div>
-      <div className="tabular mt-1 flex justify-between border-t border-rule pt-1 text-[11px] text-ink-faint">
+      <div className="tabular mt-1 flex justify-between border-t border-rule pt-1 text-xs text-ink-faint">
         <span>{formatPeriod(first)}</span>
         <span>{formatPeriod(last)}</span>
       </div>

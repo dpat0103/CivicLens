@@ -19,7 +19,7 @@ CivicLens helps residents see how their New Jersey town is changing and compare 
 - **Comparisons** of up to six towns on matched reporting periods, with a shared baseline when every town has one.
 - **Ask**, for source-backed lookups, comparisons and methodology questions. Questions outside the data get a refusal.
 
-Design decisions and the competitive review behind them are in [docs/design.md](docs/design.md).
+Design decisions and the competitive review behind them are in [docs/design.md](docs/design.md). See the [engineering workflow](docs/engineering-workflow.md) for issues, pull requests, reviews, screenshots, and release verification.
 
 ## How CivicLens works
 
@@ -29,8 +29,10 @@ flowchart LR
   B[NJ property tax and construction releases] --> I
   I --> V[Release validation]
   V --> D[(SQLite locally / PostgreSQL in production)]
+  V --> P[Versioned town and comparison data]
+  P --> N[Next.js on Vercel]
   D --> F[FastAPI]
-  F --> N[Next.js town reports and comparisons]
+  F --> N
 ```
 
 Census county-subdivision FIPS codes identify municipalities. Countywide BLS labor observations retain their geographic scope. Census five-year estimates are compared across nonoverlapping periods for headline changes, and missing observations stay missing. Tax and construction counts use calendar years. Construction rates use the same-vintage population estimate when one is available.
@@ -41,7 +43,7 @@ An old seeded dataset mixed generated municipal employment with measured county 
 
 `GET /metrics` lists indicators with the period their statewide ranking uses, `GET /metrics/{key}/rankings` returns every town in that period, and each town report carries a rank, percentile and state distribution per indicator. A newer release becomes the ranking period only once half the towns have reported it.
 
-The Compare endpoint now fetches locations and metric histories in **two database queries**. The previous code issued 12 queries for a six-town comparison. A regression test checks the fixed query count and verifies that towns use the same vintage when their latest releases differ.
+The town picker filters the published catalog in the browser. Vercel serves shared and interactive comparisons from versioned files exported with the validated release, so those paths work while Render and Neon are idle. The public FastAPI Compare endpoint also remains available for direct callers and reads locations and metric histories in two database queries.
 
 ### How Ask keeps numbers honest
 

@@ -20,15 +20,15 @@ export default function SectionTabs({ sections }: { sections: { id: string; labe
   }, [sections]);
 
   return (
-    <nav aria-label="Report sections" className="sticky top-14 z-30 border-b border-rule bg-surface/95 backdrop-blur">
-      <ul className="mx-auto flex w-full max-w-6xl gap-1 overflow-x-auto px-5 sm:px-8 [scrollbar-width:none]">
+    <nav aria-label="Report sections" className="sticky top-[73px] z-30 border-b border-rule bg-surface/95 backdrop-blur">
+      <ul className="mx-auto flex w-full max-w-[1248px] gap-1 overflow-x-auto px-5 sm:px-8 [scrollbar-width:none]">
         {sections.map((s) => (
           <li key={s.id}>
             <a
               href={`#${s.id}`}
               aria-current={active === s.id ? "true" : undefined}
-              className={`relative flex h-11 items-center whitespace-nowrap px-3 text-sm font-medium transition-colors ${
-                active === s.id ? "text-ink" : "text-ink-muted hover:text-ink"
+              className={`relative flex h-12 items-center whitespace-nowrap px-3 text-sm font-medium transition-colors ${
+                active === s.id ? "bg-accent-soft text-accent" : "text-ink-muted hover:text-ink"
               }`}
             >
               {s.label}

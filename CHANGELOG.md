@@ -26,6 +26,11 @@ official sources and are noted where a change needs one.
   API wakes. `GET /locations?fips=` restores a link in one small request (#27).
 
 ### Changed
+- Ask presents sources beside findings and supports county clarification and editable reporting-year follow-ups (#68).
+- Ask can fall back to lexical retrieval when a hosted embedding provider or its index is unavailable (#21).
+- Ask links findings to verified records and serves straightforward lookups when the retrieval index is unavailable (#67).
+- Ask filters evidence by topic and geography before ranking and flags gaps in causal evidence (#66).
+- Ask answers historical trends and matched town comparisons and asks for the county when a municipality name is ambiguous (#65).
 - Ask calls Claude through the official Anthropic SDK, with the model and
   effort set by `ANTHROPIC_MODEL` and `ANTHROPIC_EFFORT` (#47).
 - Ask caches its retrieval index and place list per database instead of

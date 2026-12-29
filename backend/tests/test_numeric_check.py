@@ -1,9 +1,9 @@
-"""Generated prose may only contain numbers that appear in the records it
-was written from. Anything else is discarded for the extractive answer."""
+"""Verify numeric formatting and the boundary between evidence and model output."""
 
-import re
+import json
 
 import pytest
+from requests import ConnectionError
 
 from app.rag.answer import answer_question
 from app.rag.llm import ExtractiveLLM
@@ -27,14 +27,13 @@ class InventingLLM:
 
 
 class FaithfulLLM:
-    """Repeats a figure from the context, formatted differently."""
+    """Chooses a registered finding; the server formats the value."""
 
     name = "faithful"
 
     def generate(self, system, user):
-        context = user.split("CONTEXT:", 1)[1].split("QUESTION:", 1)[0]
-        figure = re.search(r"\$[\d,]+", context).group()
-        return f"The context reports a figure of {figure.replace(',', '').replace('$', '')} dollars."
+        assert "$2,041" in json.loads(user)["evidence"]["e1"]
+        return '["e1"]'
 
 
 class TestExtractNumbers:
@@ -74,11 +73,39 @@ def test_invented_number_triggers_extractive_fallback(db):
     assert result["retrieval"]["generator"] == "extractive"
 
 
-def test_number_repeated_from_context_passes(db):
+def test_valid_evidence_selection_is_rendered_with_its_exact_observation(db):
     result = answer_question(db, "Tell me about housing in Montclair", llm=FaithfulLLM())
     assert result["numeric_check"] == "passed"
     assert result["retrieval"]["generator"] == "faithful"
-    assert result["answer"].startswith("The context reports a figure of")
+    citation = result["citations"][0]
+    assert result["answer"] == "Median Rent in Montclair was $2,041 in 2023."
+    assert result["findings"] == [{"text": result["answer"], "citation_ids": [citation["chunk_id"]]}]
+    assert citation["fips"] == "3401347500"
+    assert citation["periods"] == [2023]
+    assert citation["metric_keys"] == ["median_rent"]
+    assert citation["sources"] and citation["source_urls"]
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        "Median rent in Bloomfield was $2,041 in 2023.",
+        "Median rent in Montclair was $2,041 in 2020.",
+        "Median rent in Montclair fell by 2,041% in 2023.",
+        '["e1", "invented"]',
+    ],
+)
+def test_unverified_factual_output_or_reference_is_discarded(db, output):
+    class Model:
+        name = "test"
+
+        def generate(self, system, user):
+            return output
+
+    answer = answer_question(db, "Tell me about housing in Montclair", llm=Model())
+    expected = answer_question(db, "Tell me about housing in Montclair", llm=ExtractiveLLM())
+    assert answer["numeric_check"] == "failed_fallback"
+    assert answer["findings"] == expected["findings"]
 
 
 def test_extractive_generator_always_passes(db):
@@ -111,3 +138,41 @@ def test_why_comparison_keeps_sql_figures_and_checks_the_explanation(db):
     assert "meth:bls_geography" in result["retrieval"]["chunks"]
     assert result["numeric_check"] == "failed_fallback"
     assert "12,345" not in result["answer"]
+
+
+def test_why_comparison_keeps_sql_figures_during_retrieval_outage(db):
+    class BrokenEmbedder:
+        def embed(self, texts):
+            raise ConnectionError("offline")
+
+    result = answer_question(
+        db, "Why do Hoboken and Bayonne have the same employment?", embedder=BrokenEmbedder()
+    )
+    assert result["grounded"] is True
+    assert all(citation["kind"] == "direct_query" for citation in result["citations"][:2])
+    assert "351,011" in result["answer"]
+
+
+def test_historical_causal_answer_cites_exact_year_and_discloses_the_limit(db):
+    result = answer_question(db, "Why did rent rise in Montclair in 2020?")
+    assert result["grounded"] is True
+    assert "cannot establish their cause" in result["answer"]
+    assert "2023" not in result["answer"]
+    assert result["citations"][0]["periods"] == [2020]
+
+
+def test_methodology_cannot_displace_requested_observation(db):
+    class MissingObservation:
+        name = "missing-observation"
+
+        def generate(self, system, user):
+            assert len(json.loads(user)["required_ids"]) == 2
+            return '["e1"]'
+
+    result = answer_question(
+        db, "Why did Montclair median rent change in the ACS estimates?", llm=MissingObservation()
+    )
+    assert result["grounded"] is True
+    assert result["numeric_check"] == "failed_fallback"
+    assert any(c["fips"] == "3401347500" for c in result["citations"])
+    assert "cannot establish their cause" in result["answer"]

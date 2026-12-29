@@ -42,7 +42,7 @@ export default function RentIncomeChart({ rent, income }: { rent: MetricPoint[];
         <ul className="flex flex-wrap gap-4 text-xs text-ink-muted">
           {SERIES.map((s) => (
             <li key={s.key} className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="h-0.5 w-4 rounded-full" style={{ background: s.color }} />
+              <span aria-hidden="true" className="w-5 border-t-2" style={{ borderColor: s.color, borderStyle: s.key === "income" ? "dashed" : "solid" }} />
               {s.label}
             </li>
           ))}
@@ -58,13 +58,13 @@ export default function RentIncomeChart({ rent, income }: { rent: MetricPoint[];
               domain={[first, last]}
               ticks={rows.map((r) => r.period)}
               tickFormatter={(p: number) => String(p)}
-              tick={{ fontSize: 11, fill: "var(--ink-faint)" }}
+              tick={{ fontSize: 12, fill: "var(--ink-faint)" }}
               tickLine={false}
               axisLine={{ stroke: "var(--rule-strong)" }}
             />
             <YAxis
               domain={[low, high]}
-              tick={{ fontSize: 11, fill: "var(--ink-faint)" }}
+              tick={{ fontSize: 12, fill: "var(--ink-faint)" }}
               tickLine={false}
               axisLine={false}
               width={36}
@@ -96,7 +96,8 @@ export default function RentIncomeChart({ rent, income }: { rent: MetricPoint[];
                 type="linear"
                 dataKey={s.key}
                 stroke={s.color}
-                strokeWidth={2}
+                strokeWidth={2.5}
+                strokeDasharray={s.key === "income" ? "6 3" : undefined}
                 isAnimationActive={false}
                 dot={false}
                 activeDot={{ r: 4, fill: s.color, stroke: "var(--surface)", strokeWidth: 2 }}

@@ -5,16 +5,13 @@ thing. Relevance regresses silently -- nothing throws when answers quietly
 get worse -- so each question names the chunk that must be among those
 retrieved, and the suite fails if recall drops below the floor.
 
-Everything runs on the offline hashing embedder, which matches characters
-and words, not meaning. The two xfail cases at the bottom need semantic
-matching it cannot do. They are kept rather than deleted because they are
-the cases that should start passing when a hosted embedding provider is
-configured, which is how to verify that upgrade bought something.
+Everything runs on the offline hashing embedder. Topic selection handles
+the known methodology paraphrases before the ranker orders eligible evidence.
 """
 
 import pytest
 
-from app.rag.answer import MIN_RETRIEVAL_SCORE, answer_question
+from app.rag.answer import answer_question
 from app.rag.llm import ExtractiveLLM
 
 RECALL_FLOOR = 0.9
@@ -94,25 +91,11 @@ def test_off_topic_questions_are_refused(db, question):
     assert chunks == []
 
 
-def test_relevance_floor_is_positive():
-    assert 0 < MIN_RETRIEVAL_SCORE < 1
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason="needs semantic matching: 'jobless' and 'nearby towns' share no "
-    "terms with the countywide employment note",
-)
 def test_semantic_paraphrase_of_countywide_employment(db):
     _, chunks = retrieved(db, "Why do jobless figures match across nearby towns?")
     assert "meth:bls_geography" in chunks
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="needs semantic matching: 'absent from the listings' paraphrases "
-    "'missing from the census geography'",
-)
 def test_semantic_paraphrase_of_missing_municipality(db):
     _, chunks = retrieved(db, "Why would a small borough be absent from the listings?")
     assert "meth:census_geography" in chunks

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Icon } from "@/components/Icon";
 import AskPanel from "@/components/AskPanel";
 import IndicatorRow from "@/components/IndicatorRow";
 import RentIncomeChart from "@/components/RentIncomeChart";
@@ -116,7 +117,7 @@ export default async function ReportPage({ params }: PageProps<"/report/[fips]">
 
   return (
     <main>
-      <header className="border-b border-rule bg-surface">
+      <header className="border-b border-rule bg-[#e6f1e9]">
         <Container className="pb-8 pt-8">
           <nav aria-label="Breadcrumb" className="text-sm text-ink-faint">
             <Link href="/places" className="hover:text-accent">
@@ -129,17 +130,17 @@ export default async function ReportPage({ params }: PageProps<"/report/[fips]">
           </nav>
           <div className="mt-3 flex flex-wrap items-end justify-between gap-6">
             <div>
-              <h1 className="serif text-[2.5rem] font-semibold leading-[1.05] tracking-tight text-ink sm:text-[3rem]">
+              <h1 className="serif text-[2.5rem] font-semibold leading-[1.05] tracking-tight text-ink sm:text-[3.65rem]">
                 {location.name}
               </h1>
               <p className="mt-2 text-ink-muted">{location.county} County, New Jersey</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <Link href={`/compare?fips=${location.fips}`} className={buttonClass.primary}>
-                Compare with another town
+                <Icon name="compare" /> Compare with another town
               </Link>
               <Link href="/rankings" className={buttonClass.secondary}>
-                Statewide rankings
+                <Icon name="chart" /> Statewide rankings
               </Link>
             </div>
           </div>
@@ -149,20 +150,22 @@ export default async function ReportPage({ params }: PageProps<"/report/[fips]">
             </p>
           )}
 
-          <dl className="mt-8 grid grid-cols-2 border-t border-rule lg:grid-cols-4">
+          <dl className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
             {KEY_FACTS.map((key, i) => {
               const series = byKey.get(key);
               const ctx = context[key];
               return (
                 <div
                   key={key}
-                  className={`flex flex-col-reverse justify-end gap-1.5 border-rule pt-5 pr-4 ${i % 2 ? "pl-4 lg:pl-6" : ""} ${
-                    i > 0 ? "lg:border-l lg:pl-6" : ""
-                  } ${i % 2 ? "border-l" : ""} ${i >= 2 ? "max-lg:mt-5 max-lg:border-t" : ""}`}
+                  className="flex flex-col gap-2 rounded-2xl border border-rule bg-surface p-4 sm:p-5"
                 >
-                  <dt className="text-sm text-ink-muted">{metricLabel(key, series?.label)}</dt>
+                  <dt className="flex flex-1 flex-col gap-2 text-sm font-medium text-ink-muted">
+                    <Icon name={i === 0 ? "people" : i === 1 ? "chart" : i === 2 ? "home" : "archive"}
+                      className={["text-series-1", "text-series-3", "text-series-2", "text-series-5"][i]} size={23} />
+                    {metricLabel(key, series?.label)}
+                  </dt>
                   <dd>
-                    <span className="block text-[1.75rem] font-semibold leading-none tracking-tight text-ink">
+                    <span className="block text-xl sm:text-[1.85rem] font-semibold leading-none tracking-tight text-ink">
                       {series ? formatMetric(key, series.latest_value, METRICS[key]?.unit ?? series.unit) : "Not reported"}
                     </span>
                     {series && (
@@ -206,19 +209,19 @@ export default async function ReportPage({ params }: PageProps<"/report/[fips]">
                 </p>
               )}
               {rent && income && (
-                <div className="mt-6 border border-rule bg-surface p-5">
+                <div className="mt-6 rounded-2xl border border-rule bg-surface p-5 empty:hidden">
                   <RentIncomeChart rent={rent.history} income={income.history} />
                 </div>
               )}
             </div>
-            <dl className="space-y-5 self-start border-t-2 border-ink pt-4">
+            <dl className="self-start divide-y divide-[#dcd6c8] rounded-2xl bg-[#faf0d9] px-6 [&>div]:py-5">
               {[rent, income, burdened].map((series, i) => {
                 const key = ["median_rent", "median_household_income", "renters_cost_burdened_pct"][i];
                 const ctx = context[key];
                 return (
                   <div key={key}>
                     <dt className="text-sm text-ink-muted">{metricLabel(key)}</dt>
-                    <dd className="mt-0.5 text-xl font-semibold text-ink">
+                    <dd className="my-1 text-2xl font-semibold text-ink">
                       {series ? formatMetric(key, series.latest_value) : "Not reported"}
                     </dd>
                     {series && (
@@ -240,7 +243,7 @@ export default async function ReportPage({ params }: PageProps<"/report/[fips]">
         {sections.map((cat) => (
           <section key={cat} aria-labelledby={cat} className="mb-16">
             <SectionHeading id={cat} title={CATEGORY_LABELS[cat] ?? cat} />
-            <ul className="-mt-6">
+            <ul className="space-y-4">
               {grouped.get(cat)!.map((series) => (
                 <IndicatorRow
                   key={series.metric_key}
@@ -271,7 +274,7 @@ export default async function ReportPage({ params }: PageProps<"/report/[fips]">
           </ul>
           <p className="mt-6 max-w-[68ch] text-sm text-ink-muted">
             Census figures are five-year estimates, and changes compare windows that do not overlap. Tax and construction
-            figures are calendar years; employment is reported for the county.{" "}
+            figures are calendar years. Employment is reported for the county.{" "}
             <Link href="/about" className="text-accent underline underline-offset-4">
               Methodology
             </Link>

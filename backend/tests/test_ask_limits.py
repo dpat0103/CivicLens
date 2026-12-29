@@ -141,18 +141,23 @@ def test_one_structured_line_per_question(client, ask_log):
     client.post("/ask", json={"question": "Tell me about housing in Montclair"})
     assert [entry["event"] for entry in ask_log] == ["ask", "ask"]
     lookup, explanatory = ask_log
-    assert lookup["question"] == QUESTION
     assert lookup["intent"] == "lookup"
     assert lookup["numeric_check"] == "not_applicable"
     assert explanatory["generator"] == "extractive"
+    assert explanatory["ranking"] == "hybrid"
+    assert explanatory["evidence_ms"] >= 0
+    assert explanatory["selection_ms"] >= 0
     assert explanatory["numeric_check"] == "passed"
     for entry in ask_log:
         assert set(entry) == {
             "event",
-            "question",
             "intent",
             "grounded",
             "generator",
+            "ranking",
+            "fallback_reason",
+            "evidence_ms",
+            "selection_ms",
             "numeric_check",
             "citations",
             "latency_ms",
@@ -168,7 +173,7 @@ def test_failures_are_logged(monkeypatch, client, ask_log):
     with pytest.raises(RuntimeError):
         client.post("/ask", json={"question": QUESTION})
     assert ask_log[-1]["event"] == "ask_failed"
-    assert ask_log[-1]["question"] == QUESTION
+    assert "question" not in ask_log[-1]
 
 
 def test_browser_can_read_retry_after(monkeypatch, client):

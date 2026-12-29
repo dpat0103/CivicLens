@@ -30,7 +30,7 @@ export default function PercentileStrip({
     <figure aria-label={label} className="w-full">
       <div className="relative h-5" aria-hidden="true">
         <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-rule" />
-        <div className="absolute top-1/2 h-1.5 -translate-y-1/2 bg-seq-2" style={{ left: "25%", width: "50%" }} />
+        <div className="absolute top-1/2 h-1.5 -translate-y-1/2 bg-seq-3" style={{ left: "25%", width: "50%" }} />
         <div className="absolute left-1/2 top-1/2 h-3.5 w-px -translate-y-1/2 bg-ink-muted" />
         <div
           className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-accent shadow-[0_0_0_1px_var(--accent)]"
@@ -38,7 +38,7 @@ export default function PercentileStrip({
         />
       </div>
       {!compact && state.min != null && state.max != null && state.median != null && (
-        <figcaption className="tabular mt-1 grid grid-cols-3 text-[11px] leading-tight text-ink-faint">
+        <figcaption className="tabular mt-1 grid grid-cols-3 text-xs leading-tight text-ink-faint">
           <span>{formatCompared(context, metricKey, unit, state.min)}</span>
           <span className="text-center">Median {formatCompared(context, metricKey, unit, state.median)}</span>
           <span className="text-right">{formatCompared(context, metricKey, unit, state.max)}</span>
