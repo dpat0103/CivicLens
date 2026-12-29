@@ -73,3 +73,13 @@ with the staged API. Town reports, rankings and Ask use the live API.
 Coordinate the Vercel deployment and Render database switch so the public
 views use the same release. Restore the prior Vercel deployment and prior Render
 database URL if rolling that release back.
+
+## Rebuild the town map
+
+The map shapes come from the Census cartographic boundary file, not from the data release, so they only need a rebuild when the town list or the boundary vintage changes. Download [cb_2024_34_cousub_500k.zip](https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_34_cousub_500k.zip) and, from `backend/`, run:
+
+```sh
+python -m ingestion.export_town_map --boundaries cb_2024_34_cousub_500k.zip --catalog ../frontend/src/data/town-catalog.json --output ../frontend/src/data/town-map.json
+```
+
+The export stops if any town in the catalog has no boundary.

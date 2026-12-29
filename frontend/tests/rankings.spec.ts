@@ -44,3 +44,31 @@ test("towns at a Census cap show the limit and share a rank", async ({ page }) =
   await expect(income).toContainText("Tied for 1st");
   await expect(income).toContainText("The Census publishes only that the figure is beyond this limit.");
 });
+
+test("the map shades ranked towns and follows the county filter", async ({ page }) => {
+  await page.goto("/rankings?metric=median_rent&county=Essex");
+  const map = page.getByRole("img", { name: /Map of New Jersey towns shaded by Median rent/ });
+  await expect(map.locator("path:has(title)")).toHaveCount(564);
+  await expect(map.locator('path[opacity="1"]:has(title)')).toHaveCount(3);
+  await expect(page.getByText("Not reported", { exact: true }).last()).toBeVisible();
+
+  await map.locator("path", { hasText: "Montclair: $2,041" }).dispatchEvent("click");
+  await expect(page).toHaveURL(/\/report\/3401347500/);
+  await expect(page.getByRole("img", { name: "Location of Montclair in New Jersey" })).toBeVisible();
+});
+
+test("countywide indicators have no town map", async ({ page }) => {
+  await page.goto("/rankings?metric=employment");
+  await expect(page.getByRole("columnheader", { name: "County" })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Map of New Jersey towns/ })).toHaveCount(0);
+});
+
+test("a per-resident map names its unit and lists its classes", async ({ page }) => {
+  await page.goto("/rankings?metric=housing_units_authorized");
+  const map = page.getByRole("img", { name: /Map of New Jersey towns/ });
+  await expect(map).toHaveAttribute("aria-label", /per 1,000 residents/);
+  const figure = page.getByRole("figure").filter({ has: map });
+  await expect(figure.getByText(/per 1,000 residents/)).toBeVisible();
+  await expect(figure.getByRole("listitem").filter({ hasText: "or less" })).toHaveCount(1);
+  await expect(figure.getByRole("listitem").filter({ hasText: /^Over [\d.]+$/ })).toHaveCount(1);
+});
